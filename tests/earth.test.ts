@@ -46,6 +46,19 @@ describe('Real Earth', () => {
     expect(s.civs.filter((c) => c.overlord >= 0).map((c) => c.name)).toContain('Dominion of Canada');
   });
 
+  it('starts the nuclear age with the real powers', () => {
+    const s = createEarthScenario(settings(2025), data);
+    const armed = s.civs.filter((c) => c.alive && c.warheads >= 1).map((c) => c.name);
+    for (const n of ['United States', 'Russia', 'China', 'France', 'United Kingdom', 'India', 'Pakistan']) expect(armed).toContain(n);
+    expect(armed).not.toContain('Denmark');
+    expect(s.treaties.some((t) => t.kind === 'non-proliferation' && t.end === null)).toBe(true);
+    const old = createEarthScenario(settings(1914), data);
+    expect(old.civs.every((c) => c.warheads === 0)).toBe(true);
+    const cold = createEarthScenario(settings(1960), data);
+    expect(cold.civs.find((c) => c.name === 'United States')!.warheads).toBeGreaterThan(10000);
+    expect(cold.civs.find((c) => c.name === 'Soviet Union')!.warheads).toBeGreaterThan(1000);
+  });
+
   it('is deterministic and runs on', () => {
     const a = createEarthScenario(settings(1492, 'same'), data);
     const b = createEarthScenario(settings(1492, 'same'), data);

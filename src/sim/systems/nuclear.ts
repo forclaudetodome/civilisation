@@ -14,9 +14,12 @@ import { forgetTechs } from './technology';
  *
  * Arsenals. A state that knows Nuclear Weapons and can obtain uranium builds warheads towards a target:
  *   target = min(GDP / $3bn, max(minimum deterrent, 1.1 × the largest arsenal of a hostile power that can reach it))
- * where the minimum deterrent (10–25 warheads) is wanted by militaristic regimes and by any state with hostile
- * neighbours, at war or facing nuclear rivals. Arsenals move 12% a year towards the target. Two hostile powers
- * that keep matching each other are in an arms race; treaties cap or abolish arsenals.
+ * where the minimum deterrent (10–25 warheads) is wanted by any state facing a hostile nuclear power, by
+ * militaristic regimes with hostile neighbours, and by great powers (target ≥ 300) at war — but not by a state
+ * sheltered by a nuclear ally or overlord. A new programme yields its first bomb with p = 8% a year (≈ 12 years).
+ * Arsenals move 15% a year towards the target; without a treaty an established power draws down by at most 3% of
+ * its arsenal per target step, so arsenals are sticky. Two hostile powers that keep matching each other are in an
+ * arms race; treaties cap or abolish arsenals.
  *
  * Deterrence. Attacking a nuclear power that can reach you is much less attractive (war declarations weigh it at
  * 15%, or 25% between two nuclear powers). In war a state uses nuclear weapons only when it is losing badly:
@@ -40,6 +43,16 @@ import { forgetTechs } from './technology';
 
 export const isNuclear = (c: Civ) => c.alive && c.warheads >= 1;
 const FREE = new Set(['democracy', 'republic', 'federation']);
+/** Yearly chance that a weapons programme produces its first bomb (about 12 years on average). */
+const PROGRAMME_P = 0.08;
+
+/** Whether a nuclear ally or overlord that is not itself a threat shelters `civ`. */
+function underUmbrella(s: SimState, civ: Civ, threats: Civ[]): boolean {
+  const lord = civ.overlord >= 0 ? s.civs[civ.overlord] : null;
+  if (lord && isNuclear(lord) && !threats.includes(lord)) return true;
+  for (const o of s.civs) if (o !== civ && isNuclear(o) && !threats.includes(o) && peekRel(s, civ.id, o.id)?.alliance) return true;
+  return false;
+}
 const REGIONAL_REACH = 60; // tiles: bombers and short-range missiles
 
 /** Whether `a` can deliver warheads to `b`'s territory. */
@@ -57,9 +70,11 @@ function activeTreaties(s: SimState, civ: number, kind?: TreatyKind): Treaty[] {
 /** Hostile nuclear powers that can reach `civ`, with their arsenals. */
 function nuclearThreats(s: SimState, civ: Civ): Civ[] {
   const out: Civ[] = [];
+  // a state without the bomb feels threatened only by open enmity; an armed one also by mere rivalry
+  const minOp = isNuclear(civ) ? -0.25 : -0.5;
   for (const h of hostilesOf(s, civ.id)) {
     const o = s.civs[h.other];
-    if (isNuclear(o) && h.opinion < -0.25 && !peekRel(s, civ.id, o.id)?.alliance && canReach(s, o, civ)) out.push(o);
+    if (isNuclear(o) && h.opinion < minOp && !peekRel(s, civ.id, o.id)?.alliance && canReach(s, o, civ)) out.push(o);
   }
   if (civ.atWar > 0) for (const o of s.civs) if (o !== civ && isNuclear(o) && !out.includes(o) && atWarWith(s, civ.id, o.id) && canReach(s, o, civ)) out.push(o);
   return out;
@@ -114,13 +129,19 @@ function arsenals(ctx: Ctx) {
     const threat = Math.max(0, ...threats.map((t) => t.warheads));
     const mil = GOVS[civ.government].militarism;
     const cul = (s.cultures[civ.culture]?.traits[1] ?? 0);
-    const hostile = civ.atWar > 0 || hostilesOf(s, civ.id).some((h) => h.opinion < -0.3);
-    // free states want the bomb only under threat; militaristic regimes also want it against hostile neighbours
-    const wants = threats.length > 0 || civ.atWar > 0 || (FREE.has(civ.government) ? false : hostile || mil + 0.3 * cul > 0.6);
-    const deterrent = wants ? 10 + 15 * mil : 0;
+    const hostile = hostilesOf(s, civ.id).some((h) => h.opinion < -0.3);
+    // free states want the bomb only under nuclear threat; militaristic regimes also want it against hostile neighbours
+    let wants = threats.length > 0 || (!FREE.has(civ.government) && hostile && mil + 0.3 * cul > 0.6);
     const cap = civ.gdp / 3e9 * (0.6 + mil);
+    // a great power at war builds the bomb whatever its government
+    if (civ.atWar > 0 && cap >= 300) wants = true;
+    // a state sheltered by a nuclear ally or overlord (a nuclear umbrella) does not start a programme of its own
+    if (wants && civ.warheads < 1 && underUmbrella(s, civ, threats)) wants = false;
+    const deterrent = wants ? 10 + 15 * mil : 0;
     // against a hostile power, aim to outnumber it: two rivals doing so spiral upwards (an arms race)
-    let target = Math.min(cap, Math.max(deterrent, threat * 1.3));
+    let target = wants ? Math.min(cap, Math.max(deterrent, threat * 1.3)) : 0;
+    // arsenals are sticky: without a treaty, an established power draws down slowly rather than disarming
+    if (civ.warheads >= 1) target = Math.max(target, civ.warheads * 0.97);
     for (const t of activeTreaties(s, civ.id)) {
       if (t.kind === 'limitation') target = Math.min(target, t.cap);
       else if (t.kind === 'disarmament') target = 0;
@@ -129,7 +150,7 @@ function arsenals(ctx: Ctx) {
     const hasU = (civ.resources[Res.Uranium] ?? 0) > 0;
     const before = civ.warheads;
     let d = (target - civ.warheads) * 0.15;
-    if (d > 0) { if (!hasU) d = 0; d = Math.min(d, Math.max(1, cap * 0.08)); if (target >= 1 && civ.warheads < 1 && d > 0) d = Math.max(d, 1); }
+    if (d > 0) { if (!hasU) d = 0; d = Math.min(d, Math.max(1, cap * 0.08)); if (target >= 1 && civ.warheads < 1 && d > 0) d = civ.nuclearSince === null && !ctx.rng.chance(PROGRAMME_P) ? 0 : Math.max(d, 1); }
     else d = Math.max(d, -civ.warheads * 0.08 - 1);
     civ.warheads = Math.max(0, civ.warheads + d);
     if (civ.warheads < 0.5 && d < 0) civ.warheads = 0;
@@ -242,7 +263,7 @@ function treatyBreaches(ctx: Ctx) {
       const c = s.civs[id];
       if (t.kind === 'non-proliferation' && isNuclear(c)) continue;
       const threats = nuclearThreats(s, c).filter((o) => !t.members.includes(o.id));
-      if (threats.length && rng.chance(t.kind === 'disarmament' ? 0.06 : 0.04 * (0.5 + GOVS[c.government].militarism))) {
+      if (threats.length && !underUmbrella(s, c, threats) && rng.chance(t.kind === 'disarmament' ? 0.06 : 0.04 * (0.5 + GOVS[c.government].militarism))) {
         t.members = t.members.filter((m) => m !== id);
         ctx.emit('diplomacy', 3, `${c.name} leaves the ${t.name}`, `${c.name} withdraws, unwilling to stay unarmed while ${threats[0].name} holds nuclear weapons.`, [c.id, threats[0].id], c.capital);
         break;

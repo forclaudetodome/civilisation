@@ -212,7 +212,11 @@ and population density (estimates for the Near East, Europe, South Asia, East As
 religions come from historical rules by place and date (16 real faiths) and cultures from modern countries or
 historical peoples. Real cities name provinces, with name changes over time (Constantinople → Istanbul in 1930).
 After the 25 settling years the historical borders, colonies, cultures, religions and governments are restored, so
-the record starts from the map as it was. From then on nothing is scripted.
+the record starts from the map as it was. The 1960 and present-day starts also begin in the nuclear age: the real
+nuclear powers hold their historical arsenals (1960: United States 18,600, Soviet Union 1,600, United Kingdom 105,
+France 4; today the nine SIPRI 2025 inventories), NATO, the Warsaw Pact/CSTO and the main bilateral alliances are in
+place, the Cold War and present-day rivalries start hostile, and today's start has the Non-Proliferation Treaty with
+every state except India, Pakistan, Israel, North Korea and South Sudan. From then on nothing is scripted.
 
 ## 11. Trade
 Every five years a gravity model links civilisations that share a border or a short sea link, and ocean-going
@@ -375,8 +379,12 @@ regional reach (bombers, ~90 tiles between capitals); missiles reach anywhere.
 ## 22. Weapons of mass destruction
 **Arsenals.** A state knowing Nuclear Weapons, with access to uranium, moves its arsenal 15% a year towards
 `target = min(GDP/$3bn · (0.6 + militarism), max(deterrent, 1.3 × the largest hostile arsenal that can reach it))`.
-The deterrent (10 + 15·militarism warheads) is wanted by any state facing a hostile nuclear power or at war, and by
-non-free regimes with hostile neighbours or a militaristic culture. Two hostile powers each aiming to outnumber the
+The deterrent (10 + 15·militarism warheads) is wanted by any state facing a hostile nuclear power that can reach it
+(opinion below −0.5 for a state without the bomb, −0.25 for one with it), by great powers (GDP cap ≥ 300) at war, and
+by non-free regimes with hostile neighbours and a militaristic government or culture. A state sheltered by a nuclear
+ally or overlord that is not itself the threat (a *nuclear umbrella*) neither starts a programme nor leaves the
+Non-Proliferation Treaty. A new programme yields its first bomb with p = 8% a year (about 12 years). Without a treaty
+an established power's target never falls below 97% of its arsenal, so arsenals shrink slowly. Two hostile powers each aiming to outnumber the
 other spiral upwards (an *arms race*, announced when both exceed 15 warheads). States without the technology or
 uranium cannot build; arsenals of a breakaway state's territory go with it (60% of its share). A state that feels
 threatened by a nuclear rival strongly prefers researching the bomb.

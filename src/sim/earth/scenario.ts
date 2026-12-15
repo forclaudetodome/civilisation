@@ -11,6 +11,7 @@ import { farmCapacity, forageCapacity } from '../systems/demography';
 import { GOVS, eraTaxFactor } from '../government';
 import { KSTAR_EXPORT, BASE_Y, ENERGY_MULT } from '../systems/economy';
 import { settleStart, announceStart } from '../scenario';
+import { seedNuclearAge } from './nuclear';
 import { generateEarthWorld, eraFx } from './world';
 import { earthStart, lonLatTile, tileLonLat, type EarthData } from './data';
 import { statesFor } from './borders';
@@ -233,6 +234,7 @@ export function createEarthScenario(settings: WorldSettings, data: EarthData): S
     });
   });
   for (const [v, lord] of vassals) s.civs[v].overlord = lord;
+  seedNuclearAge(s, year);
   announceStart(ctx, `Real Earth, ${start.label}`, start.blurb);
   ctx.finish();
   return s;
