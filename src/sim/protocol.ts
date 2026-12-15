@@ -1,5 +1,5 @@
 import type { World, WorldSettings } from './types';
-import type { Battle, Civ, ClimateState, Disaster, Epidemic, InterventionRecord, Relation, Religion, SimEvent, TradeLink, War, WorldSeries } from './state';
+import type { Artefact, Battle, Civ, ClimateState, Disaster, Epidemic, InterventionRecord, NuclearState, Relation, Religion, SimEvent, Strike, TradeLink, Treaty, War, WorldSeries } from './state';
 import type { Intervention } from './interventions';
 
 export type Speed = 0 | 1 | 2 | 3 | 4; // paused, normal, fast, very fast, max
@@ -25,6 +25,12 @@ export interface ViewUpdate {
   degradation: Float32Array;
   pollution: Float32Array;
   infected: Int16Array;
+  fallout: Float32Array;
+  /** Nuclear detonations of the last 20 years and every meteorite impact. */
+  strikes: Strike[];
+  treaties: Treaty[];
+  artefacts: Artefact[];
+  nuclear: NuclearState;
   climate: ClimateState;
   disasters: Disaster[];   // last 10 years
   epidemics?: Epidemic[];  // sent when they change

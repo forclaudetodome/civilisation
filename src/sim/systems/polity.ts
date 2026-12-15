@@ -38,7 +38,7 @@ export function createCiv(ctx: Ctx, capital: number, opts: { government?: GovTyp
     id: s.civs.length, name, adjective: adjectiveFrom(lang, pn.root, rng), color, flag: makeFlag(rng, color),
     culture, founded: s.year, alive: true, died: null, capital, government: opts.government ?? 'chiefdom', govSince: s.year,
     parent: opts.parent ?? -1, pop: 0, provinces: 0, area: 0, urban: 0, peakPop: 0, peakProvinces: 0,
-    series: { year: [], pop: [], territory: [], gdp: [], tech: [], stability: [], military: [] }, events: [],
+    series: { year: [], pop: [], territory: [], gdp: [], tech: [], stability: [], military: [], warheads: [] }, events: [],
     govHistory: [{ year: s.year, gov: opts.government ?? 'chiefdom' }],
     techs: new Uint8Array(TECH_COUNT), research: new Float32Array(TECH_COUNT), banned: new Uint8Array(TECH_COUNT),
     era: 0, techScore: 0, researchRate: 0, focus: '',
@@ -47,6 +47,7 @@ export function createCiv(ctx: Ctx, capital: number, opts: { government?: GovTyp
     livingStd: 0, expectations: 0, inequality: 0.3, military: 0, milStock: 0,
     policy: { tax: 0.05, spend: { ...GOVS[opts.government ?? 'chiefdom'].spend }, migration: 'normal', trade: 'normal', lockedUntil: -1e9 },
     overlord: -1, tradeVolume: 0, tradeGain: 0, atWar: 0, colonies: 0, disasterShock: 0, crisis: 0, emissions: 0, researchBoost: 1, boostUntil: -1e9,
+    warheads: 0, nuclearSince: null, xenoAccess: 0,
     fx: BASE_FX, resources: new Array(RES_COUNT).fill(0),
   };
   const parent = opts.parent !== undefined && opts.parent >= 0 ? s.civs[opts.parent] : null;

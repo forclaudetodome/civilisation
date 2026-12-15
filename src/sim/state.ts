@@ -35,6 +35,7 @@ export interface ProvState {
   pollution: Float32Array;  // 0..1 industrial pollution
   infected: Int16Array;     // epidemic id or -1
   immunity: Float32Array;   // 0..1 acquired immunity (decays)
+  fallout: Float32Array;    // 0..1 radioactive contamination (decays)
 }
 
 export interface Culture {
@@ -51,7 +52,7 @@ export interface Culture {
 
 export type GovType = 'tribal' | 'chiefdom' | 'monarchy' | 'empire' | 'republic' | 'democracy' | 'oligarchy' | 'theocracy' | 'authoritarian' | 'socialist' | 'federation';
 
-export interface CivSeries { year: number[]; pop: number[]; territory: number[]; gdp: number[]; tech: number[]; stability: number[]; military: number[]; }
+export interface CivSeries { year: number[]; pop: number[]; territory: number[]; gdp: number[]; tech: number[]; stability: number[]; military: number[]; warheads: number[]; }
 
 export const SECTORS = ['Agriculture', 'Mining', 'Manufacturing', 'Construction', 'Energy', 'Services', 'Trade', 'Technology'] as const;
 
@@ -135,6 +136,10 @@ export interface Civ {
   emissions: number;       // fossil carbon emitted per year (relative units)
   researchBoost: number;   // research multiplier set by the overseer
   boostUntil: number;      // year the boost ends
+  // weapons of mass destruction and alien technology
+  warheads: number;        // nuclear arsenal
+  nuclearSince: number | null; // year of the first nuclear weapon
+  xenoAccess: number;      // 1 while it holds a region with an alien artefact
   fx: Fx;
   resources: number[];     // accessible resource amounts by Res
 }
@@ -152,7 +157,7 @@ export interface SimEvent {
   province: number;        // -1 if none
 }
 
-export interface WorldSeries { year: number[]; pop: number[]; civs: number[]; urban: number[]; farming: number[]; gdp: number[]; tech: number[]; wars: number[]; tradeLinks: number[]; religions: number[]; temp: number[]; co2: number[]; }
+export interface WorldSeries { year: number[]; pop: number[]; civs: number[]; urban: number[]; farming: number[]; gdp: number[]; tech: number[]; wars: number[]; tradeLinks: number[]; religions: number[]; temp: number[]; co2: number[]; warheads: number[]; }
 
 export interface ClimateState {
   anomaly: number;         // global mean temperature anomaly (°C) relative to the generated climate
@@ -163,6 +168,9 @@ export interface ClimateState {
   seaLevel: number;        // sea-level rise (m)
   phases: [number, number, number];
   overseer: number;        // anomaly added by the overseer (phase 6)
+  soot: number;            // soot and dust in the stratosphere (Tg) from nuclear fires and impacts
+  winter: number;          // cooling from that soot and dust (≤ 0 °C)
+  engineered: number;      // cooling from climate engineering (≤ 0 °C)
 }
 export type DisasterKind = 'drought' | 'flood' | 'earthquake' | 'volcano' | 'epidemic' | 'storm';
 export interface Disaster { year: number; province: number; kind: DisasterKind; deaths: number; }
@@ -178,6 +186,8 @@ export interface Relation {
   since: number;           // year the alliance formed
   truceUntil: number;      // no war before this year
   lastWar: number;         // year their last war ended (or -1e9)
+  armsRace?: number;       // year a nuclear arms race between them began (0/undefined = none)
+  crisis?: number;         // year of their last nuclear crisis
 }
 
 export type WarCause = 'conquest' | 'religious' | 'independence' | 'civil' | 'colonial' | 'liberation';
@@ -193,9 +203,31 @@ export interface War {
   battles: number;
   casualties: number;
   outcome: string;
+  nuclear?: number;        // warheads detonated in this war
 }
 export interface TradeLink { a: number; b: number; volume: number; sea: boolean; }
 export interface Battle { year: number; province: number; war: number; attackerWon: boolean; size: number; }
+
+export type TreatyKind = 'limitation' | 'non-proliferation' | 'disarmament';
+export interface Treaty {
+  id: number; name: string; kind: TreatyKind;
+  members: number[];
+  start: number; end: number | null;
+  cap: number;             // warhead ceiling per member (limitation); 0 for the others
+  outcome: string;
+}
+/** A nuclear detonation or meteorite impact, kept for the map and the record. */
+export interface Strike { year: number; province: number; kind: 'nuclear' | 'impact'; by: number; warheads: number; deaths: number; size?: number; }
+export interface Artefact { id: number; name: string; province: number; year: number; holder: number; foundBy: number; foundYear: number | null; }
+/** World-level record of weapons of mass destruction. */
+export interface NuclearState {
+  taboo: number;           // 0..1 norm against use: grows with every year of non-use, collapses after limited use
+  detonations: number;
+  firstUse: number | null;
+  lastUse: number | null;
+  exchanges: number;       // wars in which both sides used nuclear weapons
+  crises: number;
+}
 
 export interface SimState {
   version: number;
@@ -221,6 +253,10 @@ export interface SimState {
   disasters: Disaster[];    // recent disasters (last ~50 years)
   epidemics: Epidemic[];
   interventions: InterventionRecord[];
+  treaties: Treaty[];
+  strikes: Strike[];        // nuclear detonations (last ~60 years) and every meteorite impact
+  artefacts: Artefact[];
+  nuclear: NuclearState;
 }
 
 /** One act of the overseer, as recorded in the intervention history. */
@@ -235,7 +271,9 @@ export interface InterventionRecord {
   action: unknown;          // the exact request, so a history can be replayed or audited
 }
 
-export const emptyWorldSeries = (): WorldSeries => ({ year: [], pop: [], civs: [], urban: [], farming: [], gdp: [], tech: [], wars: [], tradeLinks: [], religions: [], temp: [], co2: [] });
+export const emptyWorldSeries = (): WorldSeries => ({ year: [], pop: [], civs: [], urban: [], farming: [], gdp: [], tech: [], wars: [], tradeLinks: [], religions: [], temp: [], co2: [], warheads: [] });
+
+export const emptyNuclear = (): NuclearState => ({ taboo: 0.3, detonations: 0, firstUse: null, lastUse: null, exchanges: 0, crises: 0 });
 
 export function emptyProvState(P: number): ProvState {
   return {
@@ -248,6 +286,7 @@ export function emptyProvState(P: number): ProvState {
     religion: new Int16Array(P).fill(-1), capital: new Float32Array(P), gdp: new Float32Array(P),
     controller: new Int16Array(P).fill(-1), colony: new Uint8Array(P),
     climateYield: new Float32Array(P).fill(1), pollution: new Float32Array(P), infected: new Int16Array(P).fill(-1), immunity: new Float32Array(P),
+    fallout: new Float32Array(P),
   };
 }
 
@@ -266,7 +305,8 @@ export function baseState(settings: WorldSettings, world?: World): SimState {
     ownerSnapshots: [],
     series: emptyWorldSeries(),
     relations: {}, wars: [], tradeLinks: [], battles: [],
-    climate: { anomaly: 0, natural: 0, volcanic: 0, forced: 0, co2: 280, seaLevel: 0, phases: [w.seedNum % 628 / 100, (w.seedNum >>> 8) % 628 / 100, (w.seedNum >>> 16) % 628 / 100], overseer: 0 },
+    climate: { anomaly: 0, natural: 0, volcanic: 0, forced: 0, co2: 280, seaLevel: 0, phases: [w.seedNum % 628 / 100, (w.seedNum >>> 8) % 628 / 100, (w.seedNum >>> 16) % 628 / 100], overseer: 0, soot: 0, winter: 0, engineered: 0 },
     disasters: [], epidemics: [], interventions: [],
+    treaties: [], strikes: [], artefacts: [], nuclear: emptyNuclear(),
   };
 }

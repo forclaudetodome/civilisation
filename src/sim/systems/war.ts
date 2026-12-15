@@ -2,6 +2,7 @@ import { plural } from '../text';
 import type { Ctx } from '../context';
 import type { Civ, SimState, War, WarCause } from '../state';
 import { GOVS } from '../government';
+import { isNuclear, canReach } from './nuclear';
 import { alliesOf, atWarWith, invalidateAdjacency, makeVassal, neighboursOf, peekRel, rel, vassalsOf, culturalHoldings, claimsOf } from './relations';
 
 /**
@@ -97,10 +98,17 @@ export function warDeclarations(ctx: Ctx) {
       const op = r?.opinion ?? 0;
       // militaristic regimes will attack neighbours they merely feel lukewarm about
       if (r?.alliance || (r && r.truceUntil > s.year) || op > 0.25 * GOVS[civ.government].militarism - 0.1) continue;
-      const ratio = strength(s, mySide) / strength(s, sideFor(s, tid, civ.id));
+      const theirSide = sideFor(s, tid, civ.id);
+      const ratio = strength(s, mySide) / strength(s, theirSide);
       if (ratio < 1.15) continue;
+      // nuclear deterrence: a power (or its allies) that can strike back makes war far less attractive
+      const deterred = theirSide.some((id) => isNuclear(s.civs[id]) && canReach(s, s.civs[id], civ));
+      const deterrence = deterred ? (mySide.some((id) => isNuclear(s.civs[id])) ? 0.25 : 0.15) : 1;
+      // an alien artefact is a prize worth fighting for
+      const prize = t.xenoAccess && !civ.xenoAccess ? 2 : 1;
       const otherFaith = civ.religion >= 0 && t.religion >= 0 && civ.religion !== t.religion;
-      const v = Math.sqrt(t.pop + 1000) * Math.min(3, ratio) * (0.2 - op) * (t.culture === civ.culture ? 0.7 : 1) * (otherFaith ? 1.3 : 1) * Math.min(2, 0.5 + border * 0.2) * (1 + 0.15 * Math.min(8, claimsOf(held, civ, t)));
+      const v = Math.sqrt(t.pop + 1000) * Math.min(3, ratio) * (0.2 - op) * (t.culture === civ.culture ? 0.7 : 1) * (otherFaith ? 1.3 : 1) * Math.min(2, 0.5 + border * 0.2) * (1 + 0.15 * Math.min(8, claimsOf(held, civ, t))) * deterrence * prize;
+      if (deterred && !ctx.rng.chance(deterrence * 2)) continue;
       if (v > bestV) {
         bestV = v; best = t;
         bestCause = otherFaith && (civ.government === 'theocracy' || cul[3] > 0.3) ? 'religious'

@@ -40,34 +40,55 @@ export function suitability(t: number): number {
 
 const INTENSITY = [0, 0, 0.8, 1.0, 0.35, 0.05];
 
+/** Cooling (°C, ≤ 0) from soot and dust in the stratosphere: ~−1 °C for 5 Tg, ~−6 °C for 50 Tg, ~−9 °C for 150 Tg. */
+export const sootCooling = (tg: number) => -9 * (1 - Math.exp(-tg / 45));
+/** Share of sunlight still reaching crops under a soot or dust veil. */
+export const sootLight = (tg: number) => 1 - 0.7 * (1 - Math.exp(-tg / 40));
+
+/** Crop-yield multiplier of a region under the current climate (temperature, sea level and darkness). */
+export function regionClimateYield(s: SimState, p: number): number {
+  const c = s.climate, g = s.world.provinces[p];
+  const lat = Math.abs(g.cy / s.world.H * 2 - 1);
+  const dT = c.anomaly * (0.7 + 1.6 * lat);
+  let f = suitability(g.temp + dT) / suitability(g.temp);
+  f = Math.max(0.4, Math.min(1.5, f));
+  if (g.coastal && g.elev < 0.03 && c.seaLevel > 0.1) f *= 1 - Math.min(0.5, c.seaLevel * 0.25);
+  // a sudden cold veil brings summer frosts and darkness: crops fail even where the cooler average would suit them
+  if (c.soot > 0.3) f = Math.min(f, 1) * sootLight(c.soot) * (1 - 0.25 * Math.min(1, -c.winter / 6) * (0.4 + lat));
+  return f;
+}
+
 export function climateSystem(ctx: Ctx) {
   const s = ctx.s, c = s.climate, pr = s.prov, geo = s.world.provinces;
   const t = s.year;
   c.natural = 0.35 * Math.sin(ROT * t / 1100 + c.phases[0]) + 0.2 * Math.sin(ROT * t / 230 + c.phases[1]) + 0.1 * Math.sin(ROT * t / 70 + c.phases[2]);
   c.volcanic *= 0.7;
-  let emit = 0;
+  let emit = 0, geoEng = 0, worldGdp = 0;
+  for (const civ of s.civs) if (civ.alive) worldGdp += civ.gdp;
   for (const civ of s.civs) {
     if (!civ.alive) { civ.emissions = 0; continue; }
     civ.emissions = civ.gdp * INTENSITY[civ.fx.energyTier] * 1e-13;
     emit += civ.emissions;
+    // climate engineering needs a large economy behind it
+    if (civ.fx.geoengineering > 0 && civ.gdp > 0.05 * worldGdp) geoEng = Math.max(geoEng, civ.fx.geoengineering * Math.min(1, civ.gdp / (0.2 * worldGdp)));
   }
-  c.co2 += emit - (c.co2 - 280) * 0.005;
+  // carbon capture speeds up the drawdown of CO₂
+  c.co2 += emit - (c.co2 - 280) * (0.005 + 0.03 * geoEng);
   const target = 3 * Math.log2(Math.max(1, c.co2) / 280);
   c.forced += (target - c.forced) / 30;
-  c.anomaly = c.natural + c.volcanic + c.forced + c.overseer;
-  c.seaLevel += (Math.max(0, c.forced + c.overseer) * 0.3 * 3 - c.seaLevel) * 0.004;
-  // regional crop effects every 5 years (and when the overseer changes things, which sets forced recomputation)
-  if (((t % 5) + 5) % 5 === 0) {
-    const H = s.world.H;
-    for (let p = 0; p < geo.length; p++) {
-      const g = geo[p];
-      const lat = Math.abs(g.cy / H * 2 - 1);
-      const dT = c.anomaly * (0.7 + 1.6 * lat);
-      let f = suitability(g.temp + dT) / suitability(g.temp);
-      f = Math.max(0.4, Math.min(1.5, f));
-      if (g.coastal && g.elev < 0.03 && c.seaLevel > 0.1) f *= 1 - Math.min(0.5, c.seaLevel * 0.25);
-      pr.climateYield[p] = f;
-    }
+  // soot and dust from burning cities and impacts: settles out with an e-folding time of about five years
+  const hadVeil = c.soot > 0;
+  c.soot *= 0.8;
+  if (c.soot < 0.05) c.soot = 0;
+  c.winter = sootCooling(c.soot);
+  // solar shading offsets warming above ~0.8 °C (but no one shades a world that is already cold)
+  const warmth = c.natural + c.forced + c.overseer - 0.8;
+  c.engineered += ((warmth > 0 ? -Math.min(warmth, 1.5) * geoEng : 0) - (c.engineered ?? 0)) * 0.2;
+  c.anomaly = c.natural + c.volcanic + c.forced + c.overseer + c.winter + c.engineered;
+  c.seaLevel += (Math.max(0, c.forced + c.overseer + c.engineered) * 0.3 * 3 - c.seaLevel) * 0.004;
+  // regional crop effects every 5 years, and every year while a soot or dust veil lasts
+  if (((t % 5) + 5) % 5 === 0 || hadVeil) {
+    for (let p = 0; p < geo.length; p++) pr.climateYield[p] = regionClimateYield(s, p);
   }
 }
 
@@ -226,7 +247,7 @@ export function environmentSystem(ctx: Ctx) {
       const area = g.tileCount * 12000;
       const target = Math.max(0, Math.min(1, fx.pollution * (pr.gdp[p] / area) / 1e6));
       pr.pollution[p] += (target - pr.pollution[p]) * 0.1;
-      dg += 0.001 * pr.pollution[p];
+      dg += 0.001 * pr.pollution[p] + 0.004 * pr.fallout[p];
       if (fx.energyTier >= 4) dg -= 0.002 * pr.degradation[p]; // restoration with modern environmental technology
     } else pr.pollution[p] *= 0.9;
     pr.degradation[p] = Math.max(0, Math.min(0.8, pr.degradation[p] + dg));

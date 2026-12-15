@@ -41,6 +41,8 @@ export function spawnSuccessor(ctx: Ctx, parent: Civ, provs: number[], gov?: Gov
   civ.treasury = parent.treasury * share; parent.treasury -= civ.treasury;
   civ.stability = 0.5; civ.legitimacy = 0.45; civ.satisfaction = 0.55;
   civ.milStock = parent.milStock * share * 0.8; parent.milStock *= 1 - share;
+  // weapons based on the breakaway territory go with it
+  if (parent.warheads > 0) { const w = Math.floor(parent.warheads * share * 0.6); civ.warheads = w; parent.warheads -= w; }
   civ.expectations = parent.expectations; civ.livingStd = parent.livingStd;
   rel(s, civ.id, parent.id).opinion = -0.4;
   invalidateAdjacency(s);

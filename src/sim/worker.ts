@@ -45,7 +45,11 @@ function postView() {
     farming: pr.farming.slice(), urban: pr.urban.slice(), culture: pr.culture.slice(), foodPC: pr.foodPC.slice(),
     religion: pr.religion.slice(), gdp: pr.gdp.slice(), controller: pr.controller.slice(),
     battles: s.battles.filter((b) => b.year > s.year - 10),
-    degradation: pr.degradation.slice(), pollution: pr.pollution.slice(), infected: pr.infected.slice(),
+    degradation: pr.degradation.slice(), pollution: pr.pollution.slice(), infected: pr.infected.slice(), fallout: pr.fallout.slice(),
+    strikes: s.strikes.filter((x) => x.kind === 'impact' || x.year > s.year - 20).map((x) => ({ ...x })),
+    treaties: s.treaties.map((t) => ({ ...t, members: t.members.slice() })),
+    artefacts: s.artefacts.map((a) => ({ ...a })),
+    nuclear: { ...s.nuclear },
     climate: { ...s.climate, phases: [...s.climate.phases] as [number, number, number] },
     disasters: s.disasters.filter((d) => d.year > s.year - 10),
     civs: s.civs.map(({ series: _s, events: _e, ...rest }) => rest),
@@ -73,7 +77,7 @@ function postView() {
   if (key.split(':')[0] !== lastNamesKey.split(':')[0]) { view.cityNames = s.cityNames.slice(); }
   lastNamesKey = key;
   pending = [];
-  post({ type: 'view', view }, [view.owner.buffer, view.pop.buffer, view.farming.buffer, view.urban.buffer, view.culture.buffer, view.foodPC.buffer, view.religion.buffer, view.gdp.buffer, view.controller.buffer, view.degradation.buffer, view.pollution.buffer, view.infected.buffer]);
+  post({ type: 'view', view }, [view.owner.buffer, view.pop.buffer, view.farming.buffer, view.urban.buffer, view.culture.buffer, view.foodPC.buffer, view.religion.buffer, view.gdp.buffer, view.controller.buffer, view.degradation.buffer, view.pollution.buffer, view.infected.buffer, view.fallout.buffer]);
   lastPost = performance.now();
   dirty = false;
 }
