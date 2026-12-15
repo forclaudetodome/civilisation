@@ -9,8 +9,8 @@
 | 3. Civilisation systems: government, economy, technology, religion & culture, satisfaction, stability | **Done** |
 | 4. International relations: trade, diplomacy, alliances, war, fragmentation, successor states | **Done** |
 | 5. Advanced simulation: diffusion, climate change, disasters, environment, demography | **Done** |
-| 6. God-mode interventions + intervention history | Next |
-| 7. Visualisation & polish: all map layers, timeline, historical playback, statistics, comparison | Planned |
+| 6. God-mode interventions + intervention history | **Done** |
+| 7. Visualisation & polish: all map layers, timeline, historical playback, statistics, comparison | Next |
 | 8. Testing & balancing over thousands of years | Planned |
 
 ## Architecture
@@ -36,6 +36,7 @@ src/
                          economy, technology, religion, politics, relations (trade, diplomacy, vassals),
                          war (declaration, battles, peace), fragmentation (secession, collapse, civil war,
                          colonies), environment (climate, disasters, epidemics, soils, pollution), stats
+    interventions.ts     overseer (god-mode) acts: validation, effects, history record
     protocol.ts          worker message types
     worker.ts            worker entry: owns the SimState
   render/                map rendering (Canvas 2D)
@@ -44,7 +45,7 @@ src/
     MapRenderer.ts       camera, wrap-around drawing, overlays, borders, markers, labels
     overlays.ts/colors.ts thematic layer colouring
   storage/               IndexedDB saves + portable export/import (gzip JSON with base64 typed arrays)
-  ui/                    React components; client.ts bridges UI ↔ worker
+  ui/                    React components; client.ts bridges UI ↔ worker; Overseer.tsx is the god-mode console
 scripts/                 headless tools (world preview PNGs, long-run simulation tests)
 ```
 
@@ -55,7 +56,7 @@ Key decisions:
 - **Determinism.** Same seed + settings → same world. Simulation randomness will flow from an RNG stored in the state.
 
 ## Known issues
-- Saves from earlier phases (format < 4) cannot be resumed; the app says so and the world can be regenerated from its seed.
+- Saves from earlier phases (format < 5) cannot be resumed; the app says so and the world can be regenerated from its seed.
 - Technology pacing varies widely between seeds; the agricultural share plateaus around 60% in early industrial states.
 - Some very advanced civilisations stay at their food carrying capacity with ~60% of workers farming.
 - Wars are usually short (2–10 years); fronts are drawn between regions, without army units.
@@ -71,6 +72,5 @@ Key decisions:
 
 ## Next priorities
 
-Phase 6: god-mode interventions on civilisations (technology grant/accelerate/share/suppress, policy, government,
-stability, resources, population, declare/end wars, alliances, split/merge) and on the world (climate shifts, disasters,
-epidemics, resources, fertility), each recorded in an intervention history with its effects, and saved with the world.
+Phase 7: a full historical timeline with filters and jump-to-date, map playback of borders by date (from the
+decade snapshots), a world statistics page with comparison of civilisations, and interface polish.

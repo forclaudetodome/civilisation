@@ -214,7 +214,7 @@ export function warSystem(ctx: Ctx) {
 }
 
 /** Settle a war. winner: 1 attackers, −1 defenders, 0 white peace. */
-function endWar(ctx: Ctx, w: War, winner: number, how: string, capitulation = false) {
+export function endWar(ctx: Ctx, w: War, winner: number, how: string, capitulation = false) {
   const s = ctx.s, pr = s.prov;
   w.end = s.year;
   const A = new Set(w.attackers), D = new Set(w.defenders);

@@ -1,5 +1,7 @@
 import type { FromWorker, ToWorker, ViewUpdate, Speed, Query, CivSummary } from '../sim/protocol';
-import type { Epidemic, Religion, SimEvent, TradeLink, War } from '../sim/state';
+import type { Epidemic, InterventionRecord, Religion, SimEvent, TradeLink, War } from '../sim/state';
+import type { Intervention } from '../sim/interventions';
+import type { InterveneResult } from '../sim/protocol';
 import { SAVE_FORMAT_VERSION } from '../config';
 import type { World, WorldSettings } from '../sim/types';
 import { Store } from './store';
@@ -34,6 +36,9 @@ export interface AppState {
   wars: War[];
   tradeLinks: TradeLink[];
   epidemics: Epidemic[];
+  interventions: InterventionRecord[];
+  overseerOpen: boolean;
+  geoVersion: number;
   cityNames: string[];
   recentEvents: SimEvent[];
   notifications: SimEvent[];
@@ -55,7 +60,7 @@ export class SimClient {
     status: 'idle', progress: '', error: null, world: null, terrain: null, worldId: null, year: 0,
     layer: 'political', climateMode: 'temperature', cultureMode: 'culture', hoverTile: -1, selectedProvince: -1,
     theme: (localStorage.getItem('civ:theme') as 'dark' | 'light') || 'dark', leftOpen: true, rightOpen: true, dialog: null, toast: null,
-    startYear: 0, view: null, civs: [], cultures: [], cityNames: [], religions: [], wars: [], tradeLinks: [], epidemics: [], recentEvents: [], notifications: [], speed: 0,
+    startYear: 0, view: null, civs: [], cultures: [], cityNames: [], religions: [], wars: [], tradeLinks: [], epidemics: [], interventions: [], overseerOpen: false, geoVersion: 0, recentEvents: [], notifications: [], speed: 0,
     autoPause: localStorage.getItem('civ:autopause') === '1', selectedCiv: -1, focus: null,
   });
   private lastAutosave = Date.now();
@@ -82,7 +87,7 @@ export class SimClient {
       case 'ready':
         if (m.fresh) setTimeout(() => this.autosave(), 50);
         this.store.set({ status: 'ready', world: m.world, terrain: m.terrain, worldId: m.worldId, year: m.year, startYear: m.startYear, progress: '',
-          selectedProvince: -1, selectedCiv: -1, recentEvents: [], notifications: [], speed: 0, cityNames: [], cultures: [], religions: [], wars: [], tradeLinks: [], epidemics: [], layer: 'political' });
+          selectedProvince: -1, selectedCiv: -1, recentEvents: [], notifications: [], speed: 0, cityNames: [], cultures: [], religions: [], wars: [], tradeLinks: [], epidemics: [], interventions: [], layer: 'political' });
         break;
       case 'view': {
         const v = m.view;
@@ -94,6 +99,7 @@ export class SimClient {
         if (v.wars) patch.wars = v.wars;
         if (v.tradeLinks) patch.tradeLinks = v.tradeLinks;
         if (v.epidemics) patch.epidemics = v.epidemics;
+        if (v.interventions) patch.interventions = v.interventions;
         if (v.events.length) {
           patch.recentEvents = [...v.events.slice().reverse(), ...st.recentEvents].slice(0, 300);
           const major = v.events.filter((e) => e.importance >= 3);
@@ -131,6 +137,19 @@ export class SimClient {
   query<T>(q: Query): Promise<T> {
     const id = ++this.reqId;
     return new Promise((res) => { this.pending.set(id, res as (m: any) => void); this.send({ type: 'query', reqId: id, q }); });
+  }
+  /** Apply an overseer intervention; geography changes are patched into the UI's copy of the world. */
+  async intervene(action: Intervention): Promise<InterveneResult> {
+    const id = ++this.reqId;
+    const res = await new Promise<InterveneResult>((r) => { this.pending.set(id, r as (m: any) => void); this.send({ type: 'intervene', reqId: id, action }); });
+    const w = this.store.get().world;
+    if (res.geo && w) {
+      for (const g of res.geo.provinces) { const p = w.provinces[g.id]; p.arable = g.arable; p.livestock = g.livestock; p.deposits = g.deposits; }
+      if (res.geo.tiles.length) { for (const [i, r, a] of res.geo.tiles) { w.resource[i] = r; w.resourceAmt[i] = a; } }
+      this.store.set((s) => ({ geoVersion: s.geoVersion + 1 }));
+    }
+    this.store.set({ toast: res.message });
+    return res;
   }
   focusProvince(p: number, zoom?: number) {
     const w = this.store.get().world; if (!w || p < 0) return;

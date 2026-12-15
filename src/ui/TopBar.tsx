@@ -19,6 +19,7 @@ export function TopBar() {
   const speed = useStore(client.store, (s) => s.speed);
   const autoPause = useStore(client.store, (s) => s.autoPause);
   const hasView = useStore(client.store, (s) => !!s.view);
+  const overseer = useStore(client.store, (s) => s.overseerOpen);
   const lastSpeed = (window as any).__civLastSpeed ?? 1;
   const toggle = () => {
     if (speed > 0) { (window as any).__civLastSpeed = speed; client.setSpeed(0); } else client.setSpeed(lastSpeed);
@@ -54,6 +55,10 @@ export function TopBar() {
         </div>
       )}
       <div className="flex-1" />
+      {hasView && (
+        <button className={`btn ${overseer ? 'btn-primary' : ''}`} title="Overseer: interventions and their history (O)"
+          onClick={() => client.store.set({ overseerOpen: !overseer })}>Overseer</button>
+      )}
       <button className="btn" onClick={() => client.store.set({ dialog: 'new' })}>New world</button>
       <button className="btn" onClick={() => client.store.set({ dialog: 'saves' })}>Save / Load</button>
       <button className="btn btn-ghost" title="Toggle theme" onClick={() => client.store.set({ theme: theme === 'dark' ? 'light' : 'dark' })}>{theme === 'dark' ? '☾' : '☀'}</button>

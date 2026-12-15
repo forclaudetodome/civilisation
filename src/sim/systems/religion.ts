@@ -1,5 +1,5 @@
 import type { Ctx } from '../context';
-import type { Religion } from '../state';
+import type { Civ, Religion } from '../state';
 import { placeName, word } from '../names';
 import { civColor } from '../identity';
 import { hasTech } from './technology';
@@ -14,17 +14,27 @@ const FORMS = ['{X}ism', 'The Way of {X}', 'Faith of {X}', 'The {X} Covenant', '
  * is the faith of the majority; a change of majority faith is a conversion event.
  */
 export function religionSystem(ctx: Ctx) {
-  const s = ctx.s, pr = s.prov, geo = s.world.provinces, rng = ctx.rng;
+  const s = ctx.s, rng = ctx.rng;
   // founding
   for (const civ of s.civs) {
     if (!civ.alive || civ.pop < 250000 || !hasTech(civ, 'writing')) continue;
     const p0 = 0.00015 * (civ.religion < 0 ? 3 : 0.25) * (1 + (1 - civ.satisfaction) * 1.5) * Math.min(2, civ.pop / 2e6 + 0.5);
     if (!rng.chance(p0)) continue;
+    foundReligion(ctx, civ);
+  }
+  if (s.year % 5 !== 0) return;
+  spreadReligions(ctx);
+}
+
+/** Found a new organised religion in a civilisation (at `at`, or a populous region of it). */
+export function foundReligion(ctx: Ctx, civ: Civ, at?: number): Religion {
+  const s = ctx.s, pr = s.prov, rng = ctx.rng;
+  {
     const lang = s.cultures[civ.culture].language;
     const X = placeName(lang, rng).root;
     const name = rng.pick(FORMS).replace('{X}', X.charAt(0).toUpperCase() + X.slice(1));
-    let origin = civ.capital;
-    for (let k = 0; k < 6; k++) { const p = rng.int(0, pr.owner.length); if (pr.owner[p] === civ.id && pr.pop[p] > pr.pop[origin] * 0.3) { origin = p; break; } }
+    let origin = at ?? civ.capital;
+    if (at === undefined) for (let k = 0; k < 6; k++) { const p = rng.int(0, pr.owner.length); if (pr.owner[p] === civ.id && pr.pop[p] > pr.pop[origin] * 0.3) { origin = p; break; } }
     const r: Religion = {
       id: s.religions.length, name, color: civColor(s.religions.length * 5 + 2, rng), founded: s.year, origin, culture: civ.culture,
       proselytism: rng.range(0.2, 1), tolerance: rng.range(0, 1), organisation: rng.range(0.2, 1), deity: word(lang, rng, 2, 3),
@@ -33,8 +43,12 @@ export function religionSystem(ctx: Ctx) {
     pr.religion[origin] = r.id;
     ctx.emit('culture', 3, `${name} is founded`,
       `A new ${r.proselytism > 0.6 ? 'missionary ' : ''}faith arises in ${s.cityNames[origin] || civ.name}, teaching of ${r.deity.charAt(0).toUpperCase() + r.deity.slice(1)}.`, [civ.id], origin);
+    return r;
   }
-  if (s.year % 5 !== 0) return;
+}
+
+function spreadReligions(ctx: Ctx) {
+  const s = ctx.s, pr = s.prov, geo = s.world.provinces, rng = ctx.rng;
   const next = pr.religion.slice();
   for (let p = 0; p < pr.religion.length; p++) {
     const r = pr.religion[p];

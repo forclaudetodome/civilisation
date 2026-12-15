@@ -283,6 +283,34 @@ disaster shock (decays 15% a year), which lowers satisfaction.
   Pollution adds up to 1.5 deaths per 1,000 people a year and degrades land. Renewables and fusion carry negative
   pollution factors.
 
+## 19. Overseer interventions (god mode)
+The overseer changes conditions; the simulation then responds through its ordinary rules. Every act is applied in the
+worker between two simulated years, stored in `SimState.interventions` (saved with the world), shown in the
+Overseer › History tab and emitted as an `intervention` event.
+
+| Scope | Acts | How they work |
+| --- | --- | --- |
+| Civilisation | Introduce, suppress or lift a technology | Introducing grants the technology and any missing prerequisites. Suppression sets `banned`, so research and diffusion skip it (already-known technologies are kept). |
+| | Research speed | Multiplies research points by ×0.25–×4 for 25–250 years (`researchBoost`, `boostUntil`). |
+| | Share technology | The receiver gains every technology the giver knows, in prerequisite order (three passes), lifting any suppression of it. |
+| | Government | Changes the form of government immediately through the same regime-change code the simulation uses. |
+| | Calm / stir | Stability ±25 points, satisfaction ±15, legitimacy ±12.5. Unrest can still trigger revolutions and civil wars. |
+| | Population ±20% | Scales every region of the state. |
+| | Treasury | Grants a year of GDP or seizes half of the treasury. |
+| | Policy | Fixes tax rate, budget priority, migration and trade stance for 25–100 years; the state otherwise sets its own. |
+| | War, alliance, vassal, absorb, split, convert, found a faith | Use the same functions as the simulation (`declareWar`, `makeVassal`, `spawnSuccessor`, `foundReligion`…). Imposed peace restores the pre-war borders. |
+| Region | Disaster | Strikes the chosen region through the same code as natural hazards: drought, flood, earthquake, eruption (VEI scaled by severity), storm, or an epidemic outbreak. |
+| | Soils | Multiplies arable and pastoral potential by 1.5 or 0.6 (permanent until changed again). |
+| | Population ±50%, settle a people | Settling adds 2,000 people; in an empty region they form a new people (culture). |
+| | Place a deposit | Adds a mineral deposit to the region's tiles and reserves. |
+| | Independence, found a state | Independence makes a region and its same-culture neighbours a successor state. Founding needs 500 settled people in an unclaimed region and creates a chiefdom with up to three neighbouring regions. |
+| World | Climate | Adds a permanent offset (±0.5 to ±2 °C per act, cumulative) to the global anomaly. Regional crop yields and sea level respond immediately and keep responding through the climate model. |
+| | Soils / minerals | Scale arable and pastoral potential (±25%) or every mineral reserve (×2 or ×½) everywhere. |
+| | Give a technology, research speed everywhere | As the civilisation acts, applied to every living state (research for 50–500 years). |
+
+Simplification: interventions act instantly at the year boundary; there are no agents, miracles or prophecies inside
+the world that "explain" them, and states do not react to the overseer as a being.
+
 ## Assumptions & limitations (so far)
 - Economies are open only through trade links; there is no explicit commodity market or prices other than food.
 - Wars are fought between states only; there are no independent armies, sieges or naval battles as separate units.

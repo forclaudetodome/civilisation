@@ -80,60 +80,80 @@ function disaster(ctx: Ctx, p: number, kind: DisasterKind, deaths: number, title
 
 const placeOf = (s: SimState, p: number) => s.cityNames[p] || (s.prov.owner[p] >= 0 ? `a region of ${s.civs[s.prov.owner[p]].name}` : 'a remote region');
 
+/** Apply one hazard to a region. `mag` 0..1 scales earthquakes; `vei` sets eruption size. */
+export function strike(ctx: Ctx, p: number, kind: DisasterKind, opts: { mag?: number; vei?: number; forced?: boolean } = {}) {
+  const s = ctx.s, rng = ctx.rng, pr = s.prov, g = s.world.provinces[p];
+  const pop = pr.pop[p];
+  const own = pr.owner[p];
+  const health = own >= 0 ? s.civs[own].fx.health : 0.1;
+  const resil = (1 - 0.5 * pr.infra[p]) * (1 - 0.6 * health);
+  const imp = opts.forced ? 2 : 1;
+  if (kind === 'drought') {
+    pr.droughtYears[p] = rng.int(2, 6);
+    if ((pop > 2e5 && rng.chance(0.3)) || opts.forced) disaster(ctx, p, 'drought', 0, `Drought around ${placeOf(s, p)}`, `Years of failed rains bring hunger to ${placeOf(s, p)}.`, imp);
+    else if (pop > 1e5) s.disasters.push({ year: s.year, province: p, kind: 'drought', deaths: 0 });
+  } else if (kind === 'flood') {
+    const d = pop * rng.range(0.002, 0.02) * resil;
+    pr.pop[p] -= d; pr.devastation[p] = Math.min(1, pr.devastation[p] + 0.15); pr.capital[p] *= 0.93;
+    disaster(ctx, p, 'flood', d, `Floods at ${placeOf(s, p)}`, `Rivers burst their banks; about ${Math.round(d).toLocaleString('en-GB')} people die.`, imp);
+  } else if (kind === 'earthquake') {
+    const mag = opts.mag ?? rng.range(0.2, 1);
+    const d = pop * (0.002 + 0.04 * mag * mag) * (0.4 + pr.urban[p] * 1.5) * resil;
+    pr.pop[p] -= d; pr.devastation[p] = Math.min(1, pr.devastation[p] + 0.3 * mag); pr.capital[p] *= 1 - 0.2 * mag; pr.infra[p] *= 1 - 0.2 * mag;
+    disaster(ctx, p, 'earthquake', d, `Earthquake at ${placeOf(s, p)}`, `A ${mag > 0.7 ? 'great ' : ''}earthquake strikes; about ${Math.round(d).toLocaleString('en-GB')} people die.`, mag > 0.8 ? 2 : imp);
+  } else if (kind === 'volcano') {
+    let vei = opts.vei;
+    if (!vei) { const roll = rng.next(); vei = roll < 0.02 ? 7 : roll < 0.17 ? 6 : 5; }
+    const d = pop * (vei === 7 ? 0.3 : vei === 6 ? 0.1 : 0.03) * resil;
+    pr.pop[p] -= d; pr.devastation[p] = 1; pr.degradation[p] = Math.min(1, pr.degradation[p] + 0.2);
+    for (const n of g.neighbors) { pr.pop[n] -= pr.pop[n] * 0.02 * resil; pr.devastation[n] = Math.min(1, pr.devastation[n] + 0.3); }
+    if (vei >= 6) s.climate.volcanic -= vei === 7 ? 0.8 : 0.3;
+    disaster(ctx, p, 'volcano', d, `${vei === 7 ? 'Super-eruption' : 'Volcanic eruption'} near ${placeOf(s, p)}`,
+      `A volcano erupts${vei >= 6 ? ', throwing ash high into the sky; the world cools for several years' : ''}. About ${Math.round(d).toLocaleString('en-GB')} people die.`, vei === 7 ? 3 : vei === 6 ? 2 : imp);
+  } else if (kind === 'storm') {
+    const d = pop * rng.range(0.001, 0.01) * resil;
+    pr.pop[p] -= d; pr.devastation[p] = Math.min(1, pr.devastation[p] + 0.1); pr.capital[p] *= 0.96;
+    disaster(ctx, p, 'storm', d, `Great storm strikes ${placeOf(s, p)}`, `A cyclone batters the region; about ${Math.round(d).toLocaleString('en-GB')} people die.`, imp);
+  } else if (kind === 'epidemic') {
+    startEpidemic(ctx, p, opts.mag);
+  }
+  if (pr.pop[p] < 0) pr.pop[p] = 0;
+}
+
 export function disasterSystem(ctx: Ctx) {
   const s = ctx.s, rng = ctx.rng, pr = s.prov, geo = s.world.provinces, H = s.world.H;
   const warm = Math.max(0, s.climate.anomaly);
   for (let p = 0; p < geo.length; p++) {
     const g = geo[p];
-    const pop = pr.pop[p];
-    const own = pr.owner[p];
-    const health = own >= 0 ? s.civs[own].fx.health : 0.1;
-    const resil = (1 - 0.5 * pr.infra[p]) * (1 - 0.6 * health);
-    // drought
-    if (pr.droughtYears[p] === 0 && rng.chance(0.02 * g.droughtRisk * (1 + 0.3 * warm))) {
-      pr.droughtYears[p] = rng.int(2, 6);
-      if (pop > 2e5 && rng.chance(0.3)) disaster(ctx, p, 'drought', 0, `Drought around ${placeOf(s, p)}`, `Years of failed rains bring hunger to ${placeOf(s, p)}.`, 1);
-      else if (pop > 1e5) s.disasters.push({ year: s.year, province: p, kind: 'drought', deaths: 0 });
-    }
-    if (pop <= 0) continue;
-    // flood
-    if (g.floodRisk > 0 && rng.chance(0.015 * g.floodRisk * (1 + 0.15 * warm))) {
-      const d = pop * rng.range(0.002, 0.02) * resil;
-      pr.pop[p] -= d; pr.devastation[p] = Math.min(1, pr.devastation[p] + 0.15); pr.capital[p] *= 0.93;
-      disaster(ctx, p, 'flood', d, `Floods at ${placeOf(s, p)}`, `Rivers burst their banks; about ${Math.round(d).toLocaleString('en-GB')} people die.`);
-    }
-    // earthquake
-    if (g.quakeRisk > 0 && rng.chance(0.004 * g.quakeRisk)) {
-      const mag = rng.range(0.2, 1);
-      const d = pop * (0.002 + 0.04 * mag * mag) * (0.4 + pr.urban[p] * 1.5) * resil;
-      pr.pop[p] -= d; pr.devastation[p] = Math.min(1, pr.devastation[p] + 0.3 * mag); pr.capital[p] *= 1 - 0.2 * mag; pr.infra[p] *= 1 - 0.2 * mag;
-      disaster(ctx, p, 'earthquake', d, `Earthquake at ${placeOf(s, p)}`, `A ${mag > 0.7 ? 'great ' : ''}earthquake strikes; about ${Math.round(d).toLocaleString('en-GB')} people die.`, mag > 0.8 ? 2 : 1);
-    }
-    // volcanic eruption
-    if (g.volcanoRisk > 0 && rng.chance(0.0002 * g.volcanoRisk)) {
-      const roll = rng.next();
-      const vei = roll < 0.02 ? 7 : roll < 0.17 ? 6 : 5;
-      const d = pop * (vei === 7 ? 0.3 : vei === 6 ? 0.1 : 0.03) * resil;
-      pr.pop[p] -= d; pr.devastation[p] = 1; pr.degradation[p] = Math.min(1, pr.degradation[p] + 0.2);
-      for (const n of g.neighbors) { pr.pop[n] -= pr.pop[n] * 0.02 * resil; pr.devastation[n] = Math.min(1, pr.devastation[n] + 0.3); }
-      if (vei >= 6) s.climate.volcanic -= vei === 7 ? 0.8 : 0.3;
-      disaster(ctx, p, 'volcano', d, `${vei === 7 ? 'Super-eruption' : 'Volcanic eruption'} near ${placeOf(s, p)}`,
-        `A volcano erupts${vei >= 6 ? ', throwing ash high into the sky; the world cools for several years' : ''}. About ${Math.round(d).toLocaleString('en-GB')} people die.`, vei === 7 ? 3 : vei === 6 ? 2 : 1);
-    }
-    // tropical storms on warm coasts
+    if (pr.droughtYears[p] === 0 && rng.chance(0.02 * g.droughtRisk * (1 + 0.3 * warm))) strike(ctx, p, 'drought');
+    if (pr.pop[p] <= 0) continue;
+    if (g.floodRisk > 0 && rng.chance(0.015 * g.floodRisk * (1 + 0.15 * warm))) strike(ctx, p, 'flood');
+    if (g.quakeRisk > 0 && rng.chance(0.004 * g.quakeRisk)) strike(ctx, p, 'earthquake');
+    if (g.volcanoRisk > 0 && rng.chance(0.0002 * g.volcanoRisk)) strike(ctx, p, 'volcano');
     const lat = Math.abs(g.cy / H * 2 - 1);
-    if (g.coastal && g.temp > 22 && lat > 0.1 && lat < 0.45 && rng.chance(0.006 * (1 + 0.25 * warm))) {
-      const d = pop * rng.range(0.001, 0.01) * resil;
-      pr.pop[p] -= d; pr.devastation[p] = Math.min(1, pr.devastation[p] + 0.1); pr.capital[p] *= 0.96;
-      disaster(ctx, p, 'storm', d, `Great storm strikes ${placeOf(s, p)}`, `A tropical cyclone batters the coast; about ${Math.round(d).toLocaleString('en-GB')} people die.`);
-    }
-    if (pr.pop[p] < 0) pr.pop[p] = 0;
+    if (g.coastal && g.temp > 22 && lat > 0.1 && lat < 0.45 && rng.chance(0.006 * (1 + 0.25 * warm))) strike(ctx, p, 'storm');
   }
   for (const c of s.civs) if (c.alive) c.disasterShock *= 0.85;
   if (s.disasters.length && s.disasters[0].year < s.year - 50) s.disasters = s.disasters.filter((d) => d.year >= s.year - 50);
 }
 
 const DISEASE = ['Plague', 'Fever', 'Pox', 'Sweating Sickness', 'Flux', 'Influenza', 'Blight'];
+
+/** Start an epidemic in a region. severity 0..1 (random when omitted). */
+export function startEpidemic(ctx: Ctx, origin: number, severity?: number) {
+  const s = ctx.s, rng = ctx.rng, pr = s.prov;
+  const cul = pr.culture[origin];
+  const adj = cul >= 0 ? word(s.cultures[cul].language, rng, 2, 3) : 'Great';
+  const name = `The ${adj.charAt(0).toUpperCase() + adj.slice(1)} ${rng.pick(DISEASE)}`;
+  const sev = severity ?? rng.next();
+  const e = { id: s.epidemics.length, name, start: s.year, end: null, origin, mortality: 0.02 + 0.28 * sev * sev * sev, transmissibility: rng.range(0.25, 0.7), deaths: 0, regions: 1 };
+  s.epidemics.push(e);
+  pr.infected[origin] = e.id;
+  pr.immunity[origin] = 0;
+  const o = pr.owner[origin];
+  ctx.emit('disaster', e.mortality > 0.12 ? 3 : 2, `${name} breaks out`, `A new disease appears in ${placeOf(s, origin)}.`, o >= 0 ? [o] : [], origin);
+  return e;
+}
 
 export function epidemicSystem(ctx: Ctx) {
   const s = ctx.s, rng = ctx.rng, pr = s.prov, geo = s.world.provinces;
@@ -146,17 +166,7 @@ export function epidemicSystem(ctx: Ctx) {
     // weighted pick by urban population × density
     let r = rng.next() * urbanTot, origin = -1;
     for (let p = 0; p < P && origin < 0; p++) { r -= pr.pop[p] * pr.urban[p]; if (r <= 0) origin = p; }
-    if (origin >= 0 && pr.immunity[origin] < 0.5) {
-      const cul = pr.culture[origin];
-      const adj = cul >= 0 ? word(s.cultures[cul].language, rng, 2, 3) : 'Great';
-      const name = `The ${adj.charAt(0).toUpperCase() + adj.slice(1)} ${rng.pick(DISEASE)}`;
-      const sev = rng.next();
-      const e = { id: s.epidemics.length, name, start: s.year, end: null, origin, mortality: 0.02 + 0.28 * sev * sev * sev, transmissibility: rng.range(0.25, 0.7), deaths: 0, regions: 1 };
-      s.epidemics.push(e);
-      pr.infected[origin] = e.id;
-      const o = pr.owner[origin];
-      ctx.emit('disaster', e.mortality > 0.12 ? 3 : 2, `${name} breaks out`, `A new disease appears in ${placeOf(s, origin)}.`, o >= 0 ? [o] : [], origin);
-    }
+    if (origin >= 0 && pr.immunity[origin] < 0.5) startEpidemic(ctx, origin);
   }
   // progression
   const newly: [number, number][] = [];

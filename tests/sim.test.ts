@@ -3,6 +3,9 @@ import { createScenario } from '../src/sim/scenario';
 import { DEFAULT_SETTINGS } from '../src/sim/worldgen';
 import { stepYear } from '../src/sim/engine';
 import type { ScenarioId } from '../src/sim/types';
+import { Ctx } from '../src/sim/context';
+import { applyIntervention, type Intervention } from '../src/sim/interventions';
+import { TECHS } from '../src/sim/techs';
 
 const run = (seed: string, scenario: ScenarioId, years: number) => {
   const s = createScenario({ ...DEFAULT_SETTINGS, size: 'small', seed, scenario });
@@ -75,5 +78,38 @@ describe('climate and environment', () => {
   it('disasters happen and are recorded', () => {
     const s = run('hazard-test', 'medieval', 200);
     expect(s.disasters.length).toBeGreaterThan(0);
+  });
+});
+
+describe('overseer interventions', () => {
+  const act = (s: ReturnType<typeof run>, a: Intervention) => { const ctx = new Ctx(s); const r = applyIntervention(ctx, a); ctx.finish(); return r; };
+  it('grants a technology with its prerequisites and records it', () => {
+    const s = run('int-tech', 'medieval', 5);
+    const civ = s.civs.find((c) => c.alive)!;
+    const tech = TECHS.findIndex((t, i) => !civ.techs[i] && t.era >= 6);
+    const r = act(s, { kind: 'tech-grant', civ: civ.id, tech });
+    expect(r.ok).toBe(true);
+    expect(civ.techs[tech]).toBeTruthy();
+    for (const id of TECHS[tech].req) expect(civ.techs[TECHS.findIndex((t) => t.id === id)]).toBeTruthy();
+    expect(s.interventions.length).toBe(1);
+    expect(s.events.some((e) => e.category === 'intervention')).toBe(true);
+  });
+  it('declares war and imposes peace', () => {
+    const s = run('int-war', 'medieval', 5);
+    const [a, b] = s.civs.filter((c) => c.alive);
+    expect(act(s, { kind: 'war', a: a.id, b: b.id }).ok).toBe(true);
+    const war = s.wars.find((w) => w.end === null);
+    expect(war).toBeTruthy();
+    expect(act(s, { kind: 'peace', war: war!.id }).ok).toBe(true);
+    expect(war!.end).toBe(s.year);
+    expect(s.civs[a.id].atWar + s.civs[b.id].atWar).toBe(0);
+  });
+  it('shifts the climate and keeps running deterministically', () => {
+    const s = run('int-clim', 'medieval', 5);
+    const before = s.climate.overseer;
+    expect(act(s, { kind: 'climate', delta: 2 }).ok).toBe(true);
+    expect(s.climate.overseer).toBeCloseTo(before + 2);
+    for (let y = 0; y < 30; y++) stepYear(s);
+    for (let p = 0; p < s.prov.pop.length; p++) expect(Number.isFinite(s.prov.pop[p])).toBe(true);
   });
 });

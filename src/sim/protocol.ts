@@ -1,5 +1,6 @@
 import type { World, WorldSettings } from './types';
-import type { Battle, Civ, ClimateState, Disaster, Epidemic, Relation, Religion, SimEvent, TradeLink, War, WorldSeries } from './state';
+import type { Battle, Civ, ClimateState, Disaster, Epidemic, InterventionRecord, Relation, Religion, SimEvent, TradeLink, War, WorldSeries } from './state';
+import type { Intervention } from './interventions';
 
 export type Speed = 0 | 1 | 2 | 3 | 4; // paused, normal, fast, very fast, max
 export const SPEED_YEARS_PER_SEC = [0, 1, 5, 20, Infinity];
@@ -27,6 +28,7 @@ export interface ViewUpdate {
   climate: ClimateState;
   disasters: Disaster[];   // last 10 years
   epidemics?: Epidemic[];  // sent when they change
+  interventions?: InterventionRecord[];
   civs: CivSummary[];
   cultures?: { id: number; name: string; color: string; parent: number }[];
   religions?: Religion[];
@@ -44,6 +46,7 @@ export type ToWorker =
   | { type: 'speed'; speed: Speed }
   | { type: 'advance'; years: number }
   | { type: 'autopause'; enabled: boolean }
+  | { type: 'intervene'; reqId: number; action: Intervention }
   | { type: 'query'; reqId: number; q: Query };
 
 export type Query =
@@ -59,6 +62,13 @@ export type FromWorker =
   | { type: 'result'; reqId: number; data: unknown }
   | { type: 'progress'; label: string }
   | { type: 'error'; message: string };
+
+/** Changes to static geography made by an intervention, applied in place by the UI. */
+export interface GeoPatch {
+  provinces: { id: number; arable: number; livestock: number; deposits: number[] }[];
+  tiles: [number, number, number][]; // tile, resource, amount
+}
+export interface InterveneResult { ok: boolean; message: string; geo?: GeoPatch }
 
 export type CivDetail = Civ & { eventList: SimEvent[]; relations: { other: number; rel: Relation }[] };
 export type SeriesResult = WorldSeries;
