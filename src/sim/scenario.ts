@@ -13,7 +13,7 @@ import { grantEra } from './systems/technology';
 import { stepYear } from './engine';
 import { farmCapacity } from './systems/demography';
 import { GOVS, eraTaxFactor } from './government';
-import { emptyWorldSeries, type GovType, type Religion } from './state';
+import { emptyWorldSeries, emptyNuclear, type GovType, type Religion } from './state';
 import { placeName, word } from './names';
 import { civColor } from './identity';
 import { KSTAR_EXPORT, BASE_Y, ENERGY_MULT } from './systems/economy';
@@ -121,10 +121,12 @@ export function settleStart(ctx: Ctx, co2Start: number, beforeReset?: () => void
   s.year = y0;
   beforeReset?.();
   s.events = []; s.nextEventId = 1;
-  for (const c of s.civs) { c.events = []; c.series = { year: [], pop: [], territory: [], gdp: [], tech: [], stability: [], military: [] }; c.founded = Math.min(c.founded, y0); c.govHistory = [{ year: y0, gov: c.government }]; c.govSince = y0 - 30; }
+  for (const c of s.civs) { c.events = []; c.series = { year: [], pop: [], territory: [], gdp: [], tech: [], stability: [], military: [], warheads: [] }; c.founded = Math.min(c.founded, y0); c.govHistory = [{ year: y0, gov: c.government }]; c.govSince = y0 - 30; }
   s.series = emptyWorldSeries();
   s.disasters = []; s.epidemics = []; s.prov.infected.fill(-1); s.interventions = [];
   s.ownerSnapshots = [];
+  s.treaties = []; s.strikes = []; s.nuclear = emptyNuclear(); s.prov.fallout.fill(0); s.climate.soot = 0; s.climate.winter = 0;
+  for (const c of s.civs) if (c.nuclearSince !== null) c.nuclearSince = y0;
   // wars, alliances and battles of the warm-up are not part of the record
   s.wars = []; s.battles = []; s.relations = {}; s.prov.controller.fill(-1);
   for (const c of s.civs) { c.atWar = 0; c.warExhaustion = 0; c.overlord = -1; c.crisis = 0; }
@@ -162,7 +164,7 @@ function populateForagers(ctx: Ctx, settings: WorldSettings, habitable: (p: numb
     if (suit > 0.2) { pr.farming[p] = 0.6; pr.pop[p] = farmCapacity(geo[p], { ...BASE_FX_LOCAL }) * 0.3 * settings.populationScale; }
   }
 }
-const BASE_FX_LOCAL = { farmYield: 1, foodPerWorker: 3.6, health: 0.1, sanitation: 0, urbanCap: 0.12, admin: 6, navRange: 2, transport: 1, military: 1, research: 1, fishing: 1, productivity: 1, mining: 1, manufacturing: 1, literacy: 0.5, birthControl: 0, pollution: 0.05, energyTier: 0 };
+const BASE_FX_LOCAL = { farmYield: 1, foodPerWorker: 3.6, health: 0.1, sanitation: 0, urbanCap: 0.12, admin: 6, navRange: 2, transport: 1, military: 1, research: 1, fishing: 1, productivity: 1, mining: 1, manufacturing: 1, literacy: 0.5, birthControl: 0, pollution: 0.05, energyTier: 0, reach: 0, interception: 0, geoengineering: 0, foodResilience: 0, deflection: 0 };
 
 const ERA_GOVS: Record<number, GovType[]> = {
   1: ['tribal', 'chiefdom'], 2: ['chiefdom', 'monarchy', 'theocracy'], 3: ['monarchy', 'monarchy', 'chiefdom', 'theocracy', 'republic'],

@@ -38,7 +38,11 @@ export function envFactor(s: SimState, p: number): number {
   if (pr.droughtYears[p] > 0) m *= 0.6;
   m *= 1 - pr.degradation[p] * 0.6;
   m *= 1 - pr.devastation[p] * 0.5;
-  m *= pr.climateYield[p];
+  // food systems that do not depend on the weather (synthetic food, orbital farms) soften climate shocks
+  const y = pr.climateYield[p], own = pr.owner[p];
+  const res = own >= 0 ? s.civs[own].fx.foodResilience : 0;
+  m *= y < 1 ? y + (1 - y) * res : y;
+  m *= 1 - 0.8 * pr.fallout[p];
   return Math.max(0.05, m);
 }
 
@@ -99,7 +103,7 @@ export function demographySystem(ctx: Ctx) {
     const base = (1 / le) * (0.55 + 0.45 * Math.min(1, b / BASE_BIRTH));
     const famine = 0.25 * Math.pow(Math.max(0, 1 - fpc), 1.5);
     const urbanDisease = 0.012 * pr.urban[p] * (1 - fx.sanitation) * (1 - 0.7 * Math.min(1, Math.max(0, fx.health - 0.3) / 0.5));
-    const d = base + famine + urbanDisease + pr.devastation[p] * 0.02 + pr.pollution[p] * 0.0015;
+    const d = base + famine + urbanDisease + pr.devastation[p] * 0.02 + pr.pollution[p] * 0.0015 + pr.fallout[p] * 0.03;
     pr.births[p] = b; pr.deaths[p] = d;
     let np = pop * (1 + b - d);
     if (np < 10) np = 0;

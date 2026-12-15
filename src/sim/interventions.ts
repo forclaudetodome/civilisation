@@ -9,8 +9,11 @@ import { declareWar, endWar } from './systems/war';
 import { invalidateAdjacency, makeVassal, rel } from './systems/relations';
 import { maybeCivilWar, spawnSuccessor } from './systems/fragmentation';
 import { foundReligion } from './systems/religion';
-import { strike } from './systems/environment';
+import { regionClimateYield, strike } from './systems/environment';
 import { createCiv, ensureCityName } from './systems/polity';
+import { isNuclear, nuclearCrisis, setArsenal } from './systems/nuclear';
+import { globalPandemic, impact, randomTarget, solarStorm, type ImpactSize } from './systems/shocks';
+import { TECH_INDEX } from './techs';
 import { newCulture } from './systems/culture';
 
 /**
@@ -51,7 +54,14 @@ export type Intervention =
   | { kind: 'world-fertility'; factor: number }
   | { kind: 'world-resources'; factor: number }
   | { kind: 'tech-world'; tech: number }
-  | { kind: 'world-research'; factor: number; years: number };
+  | { kind: 'world-research'; factor: number; years: number }
+  // weapons of mass destruction and world shocks
+  | { kind: 'arsenal'; civ: number; delta: number }
+  | { kind: 'nuclear-crisis'; a: number; b: number }
+  | { kind: 'world-disarm' }
+  | { kind: 'meteorite'; province: number; size: ImpactSize; alien: 'none' | 'chance' | 'certain' }
+  | { kind: 'pandemic'; severity: number }
+  | { kind: 'solar-storm'; severity: number };
 
 export interface InterventionResult { ok: boolean; message: string; record?: InterventionRecord }
 
@@ -295,13 +305,7 @@ export function applyIntervention(ctx: Ctx, a: Intervention): InterventionResult
       s.climate.overseer += a.delta;
       s.climate.anomaly += a.delta;
       // recompute crop effects now rather than at the next five-year update
-      const H = s.world.H;
-      for (let p = 0; p < geo.length; p++) {
-        const g = geo[p];
-        const dT = s.climate.anomaly * (0.7 + 1.6 * Math.abs(g.cy / H * 2 - 1));
-        const S = (t: number) => Math.max(0.08, Math.min(1, 1 - ((t - 17) / 24) ** 2));
-        pr.climateYield[p] = Math.max(0.4, Math.min(1.5, S(g.temp + dT) / S(g.temp)));
-      }
+      for (let p = 0; p < geo.length; p++) pr.climateYield[p] = regionClimateYield(s, p);
       desc = `${a.delta > 0 ? 'Warmed' : 'Cooled'} the world by ${Math.abs(a.delta).toFixed(1)} °C`; break;
     }
     case 'world-fertility': {
@@ -327,6 +331,52 @@ export function applyIntervention(ctx: Ctx, a: Intervention): InterventionResult
       scope = 'world';
       for (const c of s.civs) if (c.alive) { c.researchBoost = a.factor; c.boostUntil = s.year + a.years; }
       desc = `${a.factor >= 1 ? 'Accelerated' : 'Slowed'} research everywhere (×${a.factor}) for ${a.years} years`; break;
+    }
+    // ---- weapons of mass destruction
+    case 'arsenal': {
+      const c = living(ctx, a.civ); if (!c) return fail('That civilisation no longer exists.');
+      if (a.delta > 0 && !c.techs[TECH_INDEX.nukes]) return fail(`${c.name} does not know how to build nuclear weapons. Introduce Nuclear Weapons first.`);
+      if (a.delta < 0 && c.warheads < 1) return fail(`${c.name} has no nuclear weapons.`);
+      const before = Math.round(c.warheads);
+      setArsenal(c, a.delta > 0 ? c.warheads + a.delta : 0, s.year);
+      desc = a.delta > 0 ? `Gave ${c.name} ${a.delta} nuclear warheads (now ${Math.round(c.warheads)})` : `Dismantled ${c.name}'s ${before} nuclear warheads`; civs = [c.id]; break;
+    }
+    case 'nuclear-crisis': {
+      const x = living(ctx, a.a), y = living(ctx, a.b);
+      if (!x || !y || x === y) return fail('Choose two different living civilisations.');
+      if (!isNuclear(x) && !isNuclear(y)) return fail('At least one of them must have nuclear weapons.');
+      const r = rel(s, x.id, y.id);
+      r.opinion = Math.min(r.opinion, -0.5); r.alliance = false;
+      const escalated = nuclearCrisis(ctx, x, y, 0.35);
+      desc = `Provoked a nuclear crisis between ${x.name} and ${y.name}${escalated ? '; it escalated' : '; both sides stepped back'}`; civs = [x.id, y.id]; break;
+    }
+    case 'world-disarm': {
+      scope = 'world';
+      const armed = s.civs.filter(isNuclear);
+      if (!armed.length) return fail('No one holds nuclear weapons.');
+      for (const c of armed) c.warheads = 0;
+      desc = `Dismantled every nuclear weapon in the world (${armed.length} arsenals)`; civs = armed.map((c) => c.id); break;
+    }
+    // ---- world shocks
+    case 'meteorite': {
+      scope = a.province >= 0 ? 'region' : 'world';
+      const p = a.province >= 0 ? a.province : randomTarget(s, ctx.rng);
+      province = p;
+      const alien = a.alien === 'certain' || (a.alien === 'chance' && ctx.rng.chance(0.35));
+      desc = impact(ctx, p, a.size, alien);
+      civs = pr.owner[p] >= 0 ? [pr.owner[p]] : [];
+      break;
+    }
+    case 'pandemic': {
+      scope = 'world';
+      desc = globalPandemic(ctx, a.severity);
+      if (!desc) return fail('There are no cities to infect.');
+      break;
+    }
+    case 'solar-storm': {
+      scope = 'world';
+      desc = solarStorm(ctx, a.severity);
+      break;
     }
   }
   const record: InterventionRecord = { id: s.interventions.length, year: s.year, scope, kind: a.kind, description: desc, civs, province, action: a };

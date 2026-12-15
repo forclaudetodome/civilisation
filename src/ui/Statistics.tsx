@@ -92,6 +92,7 @@ function WorldStats() {
     { title: 'Global temperature change', value: `${last(S.temp) >= 0 ? '+' : '−'}${Math.abs(last(S.temp)).toFixed(2)} °C`, series: one('Temperature', S.temp, 0), format: (v) => `${v.toFixed(1)} °C` },
     { title: 'Atmospheric CO₂', value: `${Math.round(last(S.co2))} ppm`, series: one('CO₂', S.co2, 0), format: (v) => `${Math.round(v)}` },
   ];
+  if (S.warheads?.some((v) => v > 0)) charts.push({ title: 'Nuclear warheads in the world', value: fmtBig(last(S.warheads)), series: one('Warheads', S.warheads, 0), format: fmtBig, yMin: 0 });
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(360px,1fr))] gap-3">
       {charts.map((c) => (
@@ -161,6 +162,7 @@ function Compare() {
     { title: 'Technology level (era)', series: metric((s, i) => s.tech[i]), format: (v) => v.toFixed(1), yMin: 0 },
     { title: 'Stability', series: metric((s, i) => s.stability[i] * 100), format: (v) => `${Math.round(v)}%`, yMin: 0 },
     { title: 'Military strength', series: metric((s, i) => s.military[i]), format: fmtBig, yMin: 0 },
+    { title: 'Nuclear warheads', series: metric((s, i) => s.warheads?.[i] ?? 0), format: fmtBig, yMin: 0 },
     { title: 'Regions held', series: metric((s, i) => s.territory[i]), format: (v) => String(Math.round(v)), yMin: 0 },
   ];
 

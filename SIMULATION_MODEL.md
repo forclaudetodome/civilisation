@@ -50,8 +50,8 @@ short sea crossings (≤ 7 tiles of water) for later maritime contact.
 ## 2. Time
 One simulation step is one year. Systems run in a fixed order each year: climate → natural disasters →
 epidemics → demography → migration →
-agriculture & settlement → expansion → colonisation → economy → technology → trade (every 5 years) →
-diplomacy → religion → politics → war declarations → battles & peace → fragmentation → environment → culture (every decade)
+agriculture & settlement → expansion → colonisation → economy → alien artefacts → technology → trade (every 5 years) →
+diplomacy → religion → politics → war declarations → battles & peace → nuclear weapons → fragmentation → environment → culture (every decade)
 → statistics (recorded every 5 years) → polity upkeep → border snapshot (every 10 years). The simulation runs in a
 Web Worker; speed settings run 1, 5, 20 or as many years per second as the machine allows, and the map
 is redrawn from snapshots at most ~25 times per second, independent of the simulation rate.
@@ -113,10 +113,12 @@ traits. Populations more than ~22 tiles from their culture's homeland, not ruled
 infrastructure and urbanisation.
 
 ## 6. Technology
-85 technologies across 12 eras (Prehistoric → Future) and 13 categories, defined in `src/sim/techs.ts`. Each has
+97 technologies across 12 eras (Prehistoric → Future) and 13 categories, plus six alien technologies outside the era
+ladder (section 23), defined in `src/sim/techs.ts`. Each has
 prerequisites, effects on the civilisation's modifiers (`Fx`: farm yield, food per worker, productivity, mining,
 manufacturing, research, transport, military, fishing, health, sanitation, urban cap, administration, literacy,
-birth control, pollution, navigation range, energy tier) and sometimes required resources (bronze needs copper and
+birth control, pollution, navigation range, energy tier, and from Phase 9 weapons reach, interception, climate
+engineering, food resilience and asteroid deflection) and sometimes required resources (bronze needs copper and
 tin, steam power needs coal, combustion needs oil, nuclear power needs uranium, computers need rare minerals).
 
 - **Research points** per year:
@@ -275,7 +277,8 @@ overlord is a republic, democracy or federation), plus 0.6% if its military exce
 - **Migration** across borders is halved under normal policy and cut to 12% under restricted policy.
 
 ## 15. Climate change
-- **Global anomaly** (°C) = natural variability + volcanic cooling + greenhouse forcing + overseer change.
+- **Global anomaly** (°C) = natural variability + volcanic cooling + greenhouse forcing + overseer change
+  + soot/dust cooling (section 22) + climate engineering.
   - Natural variability: `0.35·sin(2πt/1100 + φ₁) + 0.2·sin(2πt/230 + φ₂) + 0.1·sin(2πt/70 + φ₃)` with phases from the seed.
   - Volcanic cooling: −0.3 °C for a VEI-6 eruption and −0.8 °C for a VEI-7, decaying 30% a year.
   - Greenhouse forcing relaxes over about 30 years towards `3 °C × log₂(CO₂/280)`.
@@ -287,6 +290,9 @@ overlord is a republic, democracy or federation), plus 0.6% if its military exce
 - **Sea level** rises towards 0.9 m per °C of sustained warming, at 0.4% of the gap a year. Low coastal regions lose up
   to half their capacity.
 - **Droughts, floods and storms** become more frequent as the world warms.
+- **Climate engineering** (Future era): the strongest engineering state (with ≥ 5% of world GDP) draws CO₂ down by an
+  extra `3%·g` of the excess a year and shades the planet by up to `1.5·g` °C once warming exceeds 0.8 °C, where g ≤ 1
+  is its engineering capability scaled by its share of the world economy.
 
 ## 16. Natural disasters
 Each region rolls every year against the hazard risks computed at world generation:
@@ -358,6 +364,78 @@ the world that "explain" them, and states do not react to the overseer as a bein
   statistics page and the civilisation comparison read these series.
 - **Events**: at most 6,000 events are kept; when the log is full, minor events are dropped first.
 
+## 21. Future era technologies
+The Contemporary era gains Rocketry (prerequisite of satellites), Ballistic Missiles (global reach) and Drones. The
+Future era has 14 technologies: Artificial Intelligence, Fusion, Nanotechnology, Genetic Engineering, Space Industry,
+Quantum Computing, Missile Shield (intercepts 45% of incoming warheads), Autonomous Warfare, Climate Engineering,
+Synthetic Food (60% of food independent of sunlight and weather), Life Extension, Orbital Habitats, Planetary Defence
+(deflects asteroids, adds 15% interception) and Superintelligence. Nuclear Weapons now also need Powered Flight and give
+regional reach (bombers, ~90 tiles between capitals); missiles reach anywhere.
+
+## 22. Weapons of mass destruction
+**Arsenals.** A state knowing Nuclear Weapons, with access to uranium, moves its arsenal 15% a year towards
+`target = min(GDP/$3bn · (0.6 + militarism), max(deterrent, 1.3 × the largest hostile arsenal that can reach it))`.
+The deterrent (10 + 15·militarism warheads) is wanted by any state facing a hostile nuclear power or at war, and by
+non-free regimes with hostile neighbours or a militaristic culture. Two hostile powers each aiming to outnumber the
+other spiral upwards (an *arms race*, announced when both exceed 15 warheads). States without the technology or
+uranium cannot build; arsenals of a breakaway state's territory go with it (60% of its share). A state that feels
+threatened by a nuclear rival strongly prefers researching the bomb.
+
+**Treaties** (checked every five years).
+- *Arms limitation*: two powers with ≥ 150 warheads each, not at war and not bitter enemies, sign with probability
+  `0.06 + 0.12·both free + 0.3·crisis in the last 15 years + 0.15·cost burden + 0.1·taboo`; both cap at 65% of the
+  smaller arsenal. It ends with war between them or, at opinion < −0.6, 8% a year.
+- *Non-proliferation*: five years after the first bomb, with probability `0.25 + 0.25·taboo`; nuclear powers join
+  (85%), unthreatened states mostly join, threatened ones rarely. Non-nuclear members neither research nor build; a
+  member facing a hostile nuclear power outside the treaty may leave (≈2–5% a year).
+- *Abolition*: after a nuclear war (more than 30 detonations in the last 80 years) with probability 35%, or among
+  trusting, unmilitaristic powers; members dismantle 8% a year. Members threatened by outsiders may leave.
+
+**Deterrence.** A target whose side includes a nuclear power that can reach the attacker is valued at 15% (25% if the
+attacker side is nuclear too) and passed over most of the time. In a war, a nuclear state that is losing
+(desperation from war score below −0.12, a lost capital or 30% of its people occupied) strikes first with
+`p = 0.06 · desperation · (0.5 + militarism) · (1 − 0.8·taboo) · deterrence · (0.4 if free) · (1.5 if unstable)`, where
+deterrence is 0.25 if the enemy can retaliate (0.5 behind a strong missile shield). A state struck last year
+strikes back with p ≥ 0.5. **Crises** between hostile powers (both with ≥ 5 warheads) happen with probability
+`0.4%·(0.6 + militarism)·(1.5 in an arms race)·(1.4 − 0.6·taboo)` a year and end in a launch with probability
+`12%·(1 − 0.6·taboo)·(0.6 + militarism of the hawk)`; otherwise relations improve.
+
+**Strikes.** A limited strike uses 3–10% of the arsenal against front-line and military targets; a full strike uses
+50–85% against cities and the capital. Missile shields destroy `interception × U(0.7, 1)` of the warheads aimed at a
+region. In a region hit by n warheads: urban deaths `0.65·(1 − e^(−n/3))`, rural deaths `0.2·(1 − e^(−n/15))`,
+urban share, infrastructure and capital fall by `e^(−n/5)`, `e^(−n/4)`, `e^(−n/3)`, devastation is total, fallout rises
+by n/5 (and 0.3·min(1, n/5) in neighbours) and burning cities loft `0.11·n·min(1, 0.3 + 1.5·urban + urban pop/2M)` Tg of
+soot. Victims lose stability, legitimacy, half (full strike) or 15% (limited) of their military, output (crisis) and
+gain war exhaustion. Retaliation follows with probability 0.95 after a full strike and `0.6·(1 − 0.3·taboo)` after a
+limited one, escalating to a full strike with probability `0.35 + 0.1·round`, for up to four rounds. When the exchange
+is over, a state that lost more than 30% of its urban population forgets up to 8 of its most advanced technologies that
+nothing else depends on (it can relearn them, faster where contacts know them).
+
+**Fallout** decays 20% a year while above 0.3 and 12% a year below; it adds `0.03·fallout` to mortality, cuts carrying
+capacity by `80%·fallout`, repels migrants and degrades soils.
+
+**Nuclear winter.** Stratospheric soot and dust (Tg) settles by 20% a year. It cools the world by
+`9·(1 − e^(−soot/45))` °C (≈1 °C for 5 Tg, 6 °C for 50 Tg, 9 °C for 150 Tg) through the global anomaly, so regional
+crop yields follow the usual temperature response; in addition, crops get only `1 − 0.7·(1 − e^(−soot/40))` of their
+light and lose up to 25% more to summer frosts (more at high latitudes). While the veil lasts, yields are recomputed
+every year. Synthetic and orbital food systems make up `foodResilience` of the shortfall. Famine, unrest, revolutions,
+secession and collapse then follow from the ordinary rules, and populations recover as the sky clears.
+
+**The taboo** starts at 0.3 and grows 0.4% a year while nuclear weapons exist unused (up to 0.8). Limited use halves
+it; a war with 60 or more detonations sets it to at least 0.9 ("never again") and makes abolition likely. Every other
+state's opinion of a user drops by 0.15 (0.4 for its enemies).
+
+## 23. World shocks and alien technology
+All are overseer acts (Overseer › World, or › Region for a chosen target), recorded in the intervention history.
+
+| Shock | Effect |
+| --- | --- |
+| Meteorite | City-killer / great / world-ender: within radius R = 1.5 / 9 / 30 tiles a region loses `k·(1 − d/R)^1.5` of its people (k = 0.55 / 0.95 / 1) and its urban share, capital and infrastructure in proportion; ground zero's soils degrade. Coastal impacts of the larger sizes send tsunamis along coasts within 3R (6% / 20% deaths at the impact end). Dust and soot of 0.5 / 25 / 180 Tg feed the climate veil above. States hit lose stability and output; a state that loses half its land to a world-ender forgets technologies. A random target is drawn in proportion to `pop^0.6·(0.3 + urban)`. A state with planetary defence deflects the rock with probability 60% (40% for a world-ender) or breaks it into the next smaller size (50%). |
+| Alien artefact | Optional with any meteorite (none / 35% / certain). It lies at ground zero. Whoever controls that region has access: it can research Xenoarchaeology, then Xenometallurgy (needs Iron Working), Xenobiology (Medicine), Zero-point Energy (Electricity), Alien Cognition (Computers) and Gravitics (Zero-point Energy and Flight). Each costs 80% of a technology of the holder's own era (at least the Iron Age) and is strongly preferred; contacts learn them slowly by diffusion. A literate but pre-scientific finder founds a faith around it 60% of the time. Holding it doubles a state's value as a war target. Alien technologies are not counted towards eras and are never granted by scenarios. |
+| Global pandemic | One epidemic (transmissibility ≥ 0.6, mortality from the chosen strength) breaks out in the six largest cities at once, then spreads by the usual rules. |
+| Solar superstorm | Electrified states (energy tier ≥ 3) suffer an economic crisis of up to 30% of output and lose up to 12% of their capital, scaled by strength and by dependence on electricity, computers and the internet; others only see auroras. |
+| Arsenals and crises | Give a state 100 or 1,000 warheads (it must know Nuclear Weapons), dismantle one arsenal or all of them, or provoke a crisis between two states (at least one nuclear): it escalates with probability `35%·(1 − 0.6·taboo)·(0.6 + militarism)`. |
+
 ## Assumptions & limitations (so far)
 - Economies are open only through trade links; there is no explicit commodity market or prices other than food.
 - Wars are fought between states only; there are no independent armies, sieges or naval battles as separate units.
@@ -365,5 +443,7 @@ the world that "explain" them, and states do not react to the overseer as a bein
 - Technology pacing still varies between seeds: in Dawn runs on medium maps the Industrial era arrives between about
   700 and 2000 CE (large connected continents are fastest). Each run is a different history, not a replay of Earth's.
 
+- Nuclear war is modelled region by region with aggregate warheads; there are no delivery vehicles, bases, early
+  warning or second-strike survivability, and retaliation is resolved within the year of the first strike.
 - The planet is a cylinder (wraps east–west, not over the poles); there are no seasons, only annual means.
 - Plate motion is a static snapshot; there is no erosion simulation beyond noise and drainage.

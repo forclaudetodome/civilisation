@@ -18,6 +18,10 @@ export const SCALE_TECH: RGB[] = [[235, 230, 245], [190, 180, 230], [140, 130, 2
 export const SCALE_ANOM: RGB[] = [[37, 99, 178], [130, 170, 215], [226, 226, 222], [240, 160, 110], [190, 40, 40]];
 /** Environmental damage: pale – olive – brown. */
 export const SCALE_ENV: RGB[] = [[236, 232, 210], [205, 190, 120], [165, 120, 60], [110, 60, 35]];
+/** Nuclear arsenals: pale – amber – deep red. */
+export const SCALE_NUKE: RGB[] = [[245, 225, 190], [240, 170, 90], [215, 90, 50], [150, 25, 35]];
+/** Radioactive fallout: sickly yellow-green. */
+export const SCALE_FALLOUT: RGB[] = [[225, 235, 140], [180, 220, 60], [110, 170, 30]];
 export const rgbStr = (c: RGB, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 export function hexToRgb(hex: string): RGB {
   const h = hex.replace('#', '');

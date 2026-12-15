@@ -14,15 +14,27 @@ export interface TechEffects {
   research?: number; transport?: number; military?: number; fishing?: number;
   health?: number; sanitation?: number; urbanCap?: number; admin?: number; literacy?: number; birthControl?: number; pollution?: number;
   navRange?: number; energyTier?: number;
+  /** Delivery reach for weapons of mass destruction: 1 bombers (regional), 2 missiles (global). */
+  reach?: number;
+  /** Share of incoming warheads or impactors intercepted (added, capped). */
+  interception?: number;
+  /** Ability to engineer the climate: draws down CO₂ and offsets warming (added, capped at 1). */
+  geoengineering?: number;
+  /** Food systems that do not depend on sunlight and weather (added, capped). */
+  foodResilience?: number;
+  /** Ability to deflect incoming asteroids and comets. */
+  deflection?: number;
 }
 export interface Tech {
   id: string; name: string; cat: TechCategory; era: number; req: string[]; res?: Res[]; fx: TechEffects; desc: string;
+  /** Alien technology: only studied with access to an artefact (or from contacts who know it); outside the era ladder. */
+  alien?: boolean;
 }
 
 const T = (id: string, name: string, cat: TechCategory, era: number, req: string[], fx: TechEffects, desc: string, res?: Res[]): Tech =>
   ({ id, name, cat, era, req, fx, desc, res });
 
-/** The technology tree: ~75 innovations across 12 eras and 13 categories. */
+/** The technology tree: 97 innovations across 12 eras and 13 categories, plus six alien technologies. */
 export const TECHS: Tech[] = [
   // 1 Neolithic
   T('agriculture', 'Agriculture', 'Agriculture', 1, [], { farmYield: 1.0 }, 'Cultivation of domesticated crops.'),
@@ -107,9 +119,9 @@ export const TECHS: Tech[] = [
   // 10 Contemporary
   T('computers', 'Computers', 'Computing', 10, ['electricity', 'radio'], { research: 1.3, productivity: 1.15, admin: 3, literacy: 1 }, 'Electronic computation.', [Res.RareMinerals]),
   T('nuclear', 'Nuclear Power', 'Energy', 10, ['electricity', 'science'], { productivity: 1.1, energyTier: 4 }, 'Fission reactors.', [Res.Uranium]),
-  T('nukes', 'Nuclear Weapons', 'Military', 10, ['nuclear', 'mechanised'], { military: 1.6 }, 'Weapons of mass destruction.', [Res.Uranium]),
+  T('nukes', 'Nuclear Weapons', 'Military', 10, ['nuclear', 'mechanised', 'flight'], { military: 1.6, reach: 1 }, 'Fission and fusion bombs, delivered by aircraft.', [Res.Uranium]),
   T('containers', 'Container Shipping', 'Transportation', 10, ['flight', 'massprod'], { transport: 1.3, productivity: 1.05, urbanCap: 0.03 }, 'Global logistics.'),
-  T('satellites', 'Spaceflight & Satellites', 'Communications', 10, ['computers', 'flight'], { research: 1.1, admin: 2 }, 'Orbital communications.'),
+  T('satellites', 'Spaceflight & Satellites', 'Communications', 10, ['computers', 'rocketry'], { research: 1.1, admin: 2 }, 'Orbital communications.'),
   T('internet', 'The Internet', 'Computing', 10, ['computers', 'satellites'], { research: 1.3, productivity: 1.15, literacy: 1, urbanCap: 0.03 }, 'Global information network.'),
   T('automation', 'Automation & Robotics', 'Manufacturing', 10, ['computers', 'massprod'], { productivity: 1.25, manufacturing: 1.4, urbanCap: 0.03 }, 'Self-operating production lines.'),
   T('biotech', 'Biotechnology', 'Medicine', 10, ['antibiotics', 'computers'], { health: 0.08, farmYield: 1.15 }, 'Genetic medicine and crops.'),
@@ -120,12 +132,37 @@ export const TECHS: Tech[] = [
   T('nanotech', 'Nanotechnology', 'Manufacturing', 11, ['ai', 'biotech'], { productivity: 1.25, health: 0.05 }, 'Molecular manufacturing.'),
   T('genetics', 'Genetic Engineering', 'Medicine', 11, ['biotech', 'ai'], { health: 0.06, farmYield: 1.2 }, 'Rewriting biology.'),
   T('space', 'Space Industry', 'Transportation', 11, ['satellites', 'fusion'], { productivity: 1.1, mining: 1.5 }, 'Orbital industry and asteroid mining.'),
+  // ---- Added later. New technologies are appended so that saved worlds keep their technology indices.
+  // 9 Modern
+  T('rocketry', 'Rocketry', 'Transportation', 9, ['combustion', 'radio'], { military: 1.08 }, 'Liquid-fuelled rockets reach the edge of space.'),
+  // 10 Contemporary
+  T('icbm', 'Ballistic Missiles', 'Military', 10, ['rocketry', 'computers'], { military: 1.12, reach: 2 }, 'Intercontinental missiles can strike anywhere on the planet within minutes.'),
+  T('drones', 'Drones & Precision Weapons', 'Military', 10, ['computers', 'flight'], { military: 1.25 }, 'Remotely piloted aircraft and guided munitions.'),
+  // 11 Future
+  T('quantum', 'Quantum Computing', 'Computing', 11, ['ai'], { research: 1.3, productivity: 1.05 }, 'Machines that compute with superposition.'),
+  T('missileshield', 'Missile Shield', 'Military', 11, ['icbm', 'ai'], { interception: 0.45, military: 1.1 }, 'Space- and ground-based interceptors destroy incoming warheads.'),
+  T('autonomous', 'Autonomous Warfare', 'Military', 11, ['ai', 'drones'], { military: 1.5 }, 'Swarms of armed robots fight without human pilots.'),
+  T('geoengineering', 'Climate Engineering', 'Energy', 11, ['renewables', 'ai'], { geoengineering: 0.5 }, 'Carbon capture and solar shading to steer the climate.'),
+  T('synthfood', 'Synthetic Food', 'Agriculture', 11, ['genetics', 'fusion'], { farmYield: 1.3, foodPerWorker: 1.6, foodResilience: 0.6 }, 'Food grown in vats and vertical farms, independent of sun and weather.'),
+  T('longevity', 'Life Extension', 'Medicine', 11, ['genetics', 'nanotech'], { health: 0.06, birthControl: 0.1 }, 'Ageing slowed and many diseases of old age cured.'),
+  T('orbital', 'Orbital Habitats', 'Transportation', 11, ['space', 'nanotech'], { productivity: 1.1, urbanCap: 0.03, foodResilience: 0.15 }, 'Cities in orbit and on other worlds.'),
+  T('planetarydefence', 'Planetary Defence', 'Transportation', 11, ['space', 'missileshield'], { deflection: 1, interception: 0.15 }, 'Telescopes and interceptors that can turn aside asteroids and comets.'),
+  T('superintelligence', 'Superintelligence', 'Computing', 11, ['quantum', 'nanotech'], { research: 1.5, productivity: 1.3, admin: 4 }, 'Minds far beyond human ability design the economy and science.'),
+  // Alien technology (only from an artefact that fell from the sky)
+  { ...T('xenostudy', 'Xenoarchaeology', 'Mathematics', 11, [], { research: 1.1 }, 'Study of the object that fell from the sky.'), alien: true },
+  { ...T('xenometal', 'Xenometallurgy', 'Metallurgy', 11, ['xenostudy', 'iron'], { productivity: 1.15, military: 1.35, mining: 1.2 }, 'Alloys copied from the alien hull.'), alien: true },
+  { ...T('xenobiology', 'Xenobiology', 'Medicine', 11, ['xenostudy', 'medicine'], { health: 0.08, farmYield: 1.15 }, 'Organisms and compounds unknown to this world.'), alien: true },
+  { ...T('xenoenergy', 'Zero-point Energy', 'Energy', 11, ['xenostudy', 'electricity'], { energyTier: 5, productivity: 1.3, pollution: -0.2 }, 'The alien power source, at last understood.'), alien: true },
+  { ...T('xenocognition', 'Alien Cognition', 'Computing', 11, ['xenostudy', 'computers'], { research: 1.6, productivity: 1.1 }, 'Thinking machines reverse-engineered from the artefact.'), alien: true },
+  { ...T('gravitics', 'Gravitics', 'Transportation', 11, ['xenoenergy', 'flight'], { transport: 1.4, navRange: 400, military: 1.3, reach: 2, deflection: 1 }, 'Control of gravity itself.'), alien: true },
 ];
 
 export const TECH_INDEX: Record<string, number> = Object.fromEntries(TECHS.map((t, i) => [t.id, i]));
 export const TECH_COUNT = TECHS.length;
 export const TECH_REQ_IDX: number[][] = TECHS.map((t) => t.req.map((r) => TECH_INDEX[r]));
-export const ERA_TECH_COUNT: number[] = Array.from({ length: 12 }, (_, e) => TECHS.filter((t) => t.era === e).length);
+/** Technologies on the era ladder per era (alien technologies are outside it). */
+export const ERA_TECH_COUNT: number[] = Array.from({ length: 12 }, (_, e) => TECHS.filter((t) => t.era === e && !t.alien).length);
+export const IS_ALIEN: boolean[] = TECHS.map((t) => !!t.alien);
 
 /**
  * Research cost by era: grows ×2.03 per era, with an extra factor that slows the Bronze and Iron Ages
@@ -142,6 +179,6 @@ export const TECH_CATEGORIES: TechCategory[] = ['Agriculture', 'Metallurgy', 'Co
 export function techLevel(techs: ArrayLike<number>, era: number): number {
   if (era >= 11) return 11;
   let k = 0;
-  for (let i = 0; i < TECH_COUNT; i++) if (TECHS[i].era === era + 1 && techs[i]) k++;
+  for (let i = 0; i < TECH_COUNT; i++) if (TECHS[i].era === era + 1 && techs[i] && !IS_ALIEN[i]) k++;
   return era + k / Math.max(1, ERA_TECH_COUNT[era + 1]);
 }

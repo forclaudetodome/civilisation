@@ -13,6 +13,8 @@ import { politicsSystem } from './systems/politics';
 import { diplomacySystem, tradeSystem } from './systems/relations';
 import { warDeclarations, warSystem } from './systems/war';
 import { colonisationSystem, fragmentationSystem } from './systems/fragmentation';
+import { nuclearSystem } from './systems/nuclear';
+import { artefactSystem } from './systems/shocks';
 import { climateSystem, disasterSystem, environmentSystem, epidemicSystem } from './systems/environment';
 
 export const SNAPSHOT_EVERY = 10;
@@ -36,6 +38,7 @@ export function stepYear(s: SimState): SimEvent[] {
   statsSystem(ctx, false);
   crisisSystem(ctx);
   economySystem(ctx);
+  artefactSystem(ctx);
   technologySystem(ctx);
   tradeSystem(ctx);
   diplomacySystem(ctx);
@@ -43,6 +46,7 @@ export function stepYear(s: SimState): SimEvent[] {
   politicsSystem(ctx);
   warDeclarations(ctx);
   warSystem(ctx);
+  nuclearSystem(ctx);
   fragmentationSystem(ctx);
   environmentSystem(ctx);
   if (s.year % 10 === 0) { cultureDivergence(ctx); assimilation(ctx); }

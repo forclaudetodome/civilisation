@@ -12,6 +12,7 @@
 | 6. God-mode interventions + intervention history | **Done** |
 | 7. Visualisation & polish: all map layers, timeline, historical playback, statistics, comparison | **Done** |
 | 8. Testing & balancing over thousands of years | **Done** |
+| 9. Future era, nuclear weapons and world shocks | **Done** |
 
 ## Architecture
 
@@ -30,12 +31,15 @@ src/
     context.ts           per-step RNG + event emitter
     fx.ts                technology/institution effects consumed by systems
     names.ts, identity.ts procedural languages, names, flags, colours
-    techs.ts             technology tree (85 techs, 12 eras, 13 categories) + techLevel()
+    techs.ts             technology tree (97 techs + 6 alien, 12 eras, 13 categories) + techLevel(); new techs are appended
+    migrate.ts           upgrades saves from format 6 (pads technology arrays, adds the new fields)
     government.ts        properties of the 11 forms of government
     systems/             demography, migration, society (agriculture/settlement/states), polity, culture,
                          economy, technology, religion, politics, relations (trade, diplomacy, vassals),
                          war (declaration, battles, peace), fragmentation (secession, collapse, civil war,
-                         colonies), environment (climate, disasters, epidemics, soils, pollution), stats
+                         colonies), environment (climate, disasters, epidemics, soils, pollution), stats,
+                         nuclear (arsenals, arms races, treaties, crises, strikes, fallout), shocks (meteorites, artefacts,
+                         global pandemic, solar storm)
     earth/               Real Earth mode: data.ts (lazy-loaded 0.5° terrain + Natural Earth countries), world.ts
                          (Earth → tile world, climate fixes, known deposits, capacity calibration), borders.ts
                          (hand-drawn states per start date), paint.ts, scenario.ts (states, capitals, populations,
@@ -62,7 +66,10 @@ Key decisions:
 - **Determinism.** Same seed + settings → same world. Simulation randomness will flow from an RNG stored in the state.
 
 ## Known issues
-- Saves from earlier phases (format < 6) cannot be resumed; the app says so and the world can be regenerated from its seed.
+- Saves of format 6 are upgraded on load; older saves (format < 6) cannot be resumed and the world can be regenerated from its seed.
+- Nuclear powers tend to appear within a few years of each other, because the technology spreads quickly between modern
+  states and every new arsenal threatens its rivals. Nuclear use happens in roughly a third of 300-year Modern runs.
+- Retaliation is resolved within the year of the first strike; there is no launch-on-warning timing or second-strike survivability model.
 - Technology pacing varies between seeds (Industrial era between about 700 and 2000 CE in Dawn runs).
 - The Modern scenario starts with fully transitioned fertility, so its population grows slowly at first.
 - Wars are usually short (2–10 years); fronts are drawn between regions, without army units.
@@ -80,8 +87,11 @@ Key decisions:
 - `tests/earth.test.ts` checks every Real Earth start date (valid countries and capitals, civs, populations,
   determinism).
 - `npm run sim -- <seed> <scenario> <years>` runs a headless simulation and prints a decade-by-decade summary.
+- `npm run nukes -- <seed> <scenario> <years>` prints arsenals, treaties and nuclear events; `SHOCK=meteorite|pandemic|storm|crisis`
+  applies a shock in year 10 (`SIZE_M=1|2|3` sets the meteorite size, `WARHEADS` the arsenals for a crisis).
 - `npm run diag -- <seed> <scenario> <years> <every>` prints balancing diagnostics (population vs capacity, vital
   rates, farming share, urbanisation, eras, wars, climate). `SIZE=small|large|huge` picks the map size.
+- Phase 9 adds about 0.3 ms per simulated year in nuclear-age worlds (Modern scenario ≈ 3.5 ms on a medium map).
 - Costs per simulated year (Phase 8): small ≈ 1.4 ms, medium ≈ 2.5–3 ms (Dawn) to 6 ms (Modern), large ≈ 5.5 ms,
   huge ≈ 8 ms. A 7,000-year Dawn run on a medium map takes about 20 s headless.
 

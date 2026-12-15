@@ -4,7 +4,7 @@ import { useStore } from './store';
 import { Section, Row, Segmented, fmtBig, fmtPct, fmtYear } from './components';
 import { Flag } from './Flag';
 import { RES_INFO } from '../render/palette';
-import { lerpRGB, rgbStr, SCALE_SEQ, SCALE_TEMP, SCALE_RAIN, SCALE_ECON, SCALE_TECH, SCALE_ANOM, SCALE_ENV } from '../render/colors';
+import { lerpRGB, rgbStr, SCALE_NUKE, SCALE_FALLOUT, SCALE_SEQ, SCALE_TEMP, SCALE_RAIN, SCALE_ECON, SCALE_TECH, SCALE_ANOM, SCALE_ENV } from '../render/colors';
 import { ERAS } from '../sim/types';
 import { econRange } from './scene';
 
@@ -18,6 +18,7 @@ export const LAYERS: { id: LayerId; label: string; needsSim: boolean }[] = [
   { id: 'religion', label: 'Religion & culture', needsSim: true },
   { id: 'trade', label: 'Trade', needsSim: true },
   { id: 'military', label: 'Military & wars', needsSim: true },
+  { id: 'nuclear', label: 'Nuclear & shocks', needsSim: true },
   { id: 'climate', label: 'Climate', needsSim: false },
 ];
 
@@ -91,6 +92,8 @@ export function LeftPanel() {
             <Row label="Global temperature" value={`${view!.climate.anomaly >= 0 ? '+' : '−'}${Math.abs(view!.climate.anomaly).toFixed(2)} °C`} hint="Change from the world's original climate" />
             <Row label="Atmospheric CO₂" value={`${Math.round(view!.climate.co2)} ppm`} />
             {view!.climate.seaLevel > 0.01 && <Row label="Sea-level rise" value={`${view!.climate.seaLevel.toFixed(2)} m`} />}
+            {view!.climate.winter < -0.1 && <Row label={view!.nuclear.lastUse !== null && view!.year - view!.nuclear.lastUse < 15 ? 'Nuclear winter' : 'Dust veil'} value={<span className="text-danger">{`−${Math.abs(view!.climate.winter).toFixed(1)} °C`}</span>} hint="Cooling from soot and dust in the stratosphere; harvests fail until it settles" />}
+            {view!.climate.engineered < -0.05 && <Row label="Climate engineering" value={`−${Math.abs(view!.climate.engineered).toFixed(2)} °C`} />}
             <Row label="Wars under way" value={activeWars.length} />
             <Row label="Trade links" value={tradeLinks.length} />
             <Row label="Inhabited regions" value={`${totals.inhabited} / ${world.provinces.length}`} />
@@ -147,6 +150,7 @@ export function LeftPanel() {
             <Legend stops={SCALE_SEQ} left="Weak" right="Strongest army" />
             <div className="text-[11px] text-ink-3 mt-1">Red dashed lines are front lines, hatching is occupied land, crosses are recent battles.</div>
           </>}
+          {layer === 'nuclear' && view && <NuclearLegend />}
           {layer === 'population' && <Legend stops={SCALE_SEQ} left="0.01 / km²" right="1,000 / km²" />}
           {layer === 'resources' && (
             <div className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1">
@@ -186,6 +190,7 @@ export function LeftPanel() {
             </div>
           </Section>
         )}
+        {civs.some((c) => c.alive && c.warheads >= 1) && <NuclearPowers />}
         <Section title={`Civilisations · ${alive}`}>
           <input className="input mb-2" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
           {list.length === 0 && <div className="text-ink-3 text-[12px] py-2">{civs.length ? 'No matches.' : 'No civilisations yet. They will emerge from settled farming peoples.'}</div>}
@@ -207,5 +212,50 @@ export function LeftPanel() {
         </Section>
       </div>
     </aside>
+  );
+}
+
+function NuclearLegend() {
+  const view = useStore(client.store, (s) => s.view)!;
+  const n = view.nuclear;
+  return (
+    <div className="mt-2 text-[11.5px] text-ink-2">
+      <Legend stops={SCALE_NUKE} left="Few warheads" right="Largest arsenal" />
+      <div className="flex items-center gap-2 mt-1.5"><span className="w-3 h-3 rounded-sm" style={{ background: rgbStr(lerpRGB(SCALE_FALLOUT, 0.6)) }} />Radioactive fallout</div>
+      <div className="text-ink-3 mt-1.5">Yellow trefoils mark nuclear detonations, craters meteorite impacts and cyan diamonds alien artefacts.</div>
+      <div className="mt-2 space-y-0.5">
+        <Row label="Warheads detonated" value={fmtBig(n.detonations)} />
+        <Row label="Nuclear crises" value={n.crises} />
+        <Row label="Taboo against use" value={fmtPct(n.taboo)} hint="Grows with every year of non-use; limited use halves it, a catastrophe makes it near-absolute" />
+        {view.climate.soot > 0.5 && <Row label="Soot and dust aloft" value={`${view.climate.soot.toFixed(0)} Tg`} />}
+      </div>
+    </div>
+  );
+}
+
+function NuclearPowers() {
+  const civs = useStore(client.store, (s) => s.civs);
+  const view = useStore(client.store, (s) => s.view);
+  const powers = civs.filter((c) => c.alive && c.warheads >= 1).sort((a, b) => b.warheads - a.warheads);
+  const treaties = (view?.treaties ?? []).filter((t) => t.end === null);
+  return (
+    <Section title={`Nuclear powers · ${powers.length}`}>
+      <div className="-mx-1">
+        {powers.slice(0, 10).map((c) => (
+          <button key={c.id} className="w-full flex items-center gap-2 px-1 py-0.5 rounded hover:bg-panel-2" onClick={() => { client.store.set({ selectedCiv: c.id, rightOpen: true }); client.focusProvince(c.capital); }}>
+            <Flag flag={c.flag} size={18} /><span className="truncate flex-1 text-left text-[12px]">{c.name}</span>
+            <span className="tnum text-ink-3 text-[11px]">{fmtBig(c.warheads)}</span>
+          </button>
+        ))}
+      </div>
+      {treaties.length > 0 && <div className="mt-2 space-y-1">
+        {treaties.map((t) => (
+          <div key={t.id} className="text-[11px] leading-tight">
+            <div className="font-semibold">{t.name}</div>
+            <div className="text-ink-3">Since {fmtYear(t.start)} · {t.members.length} members{t.kind === 'limitation' ? ` · cap ${t.cap}` : ''}</div>
+          </div>
+        ))}
+      </div>}
+    </Section>
   );
 }

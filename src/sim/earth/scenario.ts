@@ -1,3 +1,4 @@
+import type { Fx } from '../fx';
 import type { WorldSettings } from '../types';
 import { baseState, type SimState, type Religion } from '../state';
 import { Ctx } from '../context';
@@ -243,7 +244,7 @@ function regionFx(era: number) {
   return fxCache.get(era)!;
 }
 
-const BASE_FX_EARLY = { farmYield: 1, foodPerWorker: 3.6, health: 0.1, sanitation: 0, urbanCap: 0.12, admin: 6, navRange: 2, transport: 1, military: 1, research: 1, fishing: 1, productivity: 1, mining: 1, manufacturing: 1, literacy: 0.5, birthControl: 0, pollution: 0.05, energyTier: 0 };
+const BASE_FX_EARLY: Fx = { farmYield: 1, foodPerWorker: 3.6, health: 0.1, sanitation: 0, urbanCap: 0.12, admin: 6, navRange: 2, transport: 1, military: 1, research: 1, fishing: 1, productivity: 1, mining: 1, manufacturing: 1, literacy: 0.5, birthControl: 0, pollution: 0.05, energyTier: 0, reach: 0, interception: 0, geoengineering: 0, foodResilience: 0, deflection: 0 };
 
 /** Province containing a longitude/latitude, or the nearest land province within two tiles. */
 function provinceAt(s: SimState, lon: number, lat: number): number {

@@ -9,6 +9,9 @@ export interface MapLabel { x: number; y: number; text: string; size: number; co
 export interface RouteLine { pts: Float32Array; width: number; color: string; dash?: number[]; }
 export interface BattleMarker { x: number; y: number; age: number; size: number; }
 export interface HazardMarker { x: number; y: number; age: number; kind: string; }
+/** A nuclear detonation or meteorite impact; `size` 0..1 scales the marker. */
+export interface StrikeMarker { x: number; y: number; age: number; kind: 'nuclear' | 'impact'; size: number; }
+export interface ArtefactMarker { x: number; y: number; name: string; }
 
 export interface MapScene {
   /** Per-tile RGBA overlay (W*H*4), or null for none. */
@@ -28,6 +31,8 @@ export interface MapScene {
   fronts: { a: number; b: number }[];
   battles: BattleMarker[];
   hazards: HazardMarker[];
+  strikes: StrikeMarker[];
+  artefacts: ArtefactMarker[];
   selectedProvince: number;
   selectedCiv: number;
   hoverProvince: number;
@@ -36,7 +41,7 @@ export interface MapScene {
 
 export const emptyScene = (): MapScene => ({
   overlay: null, overlayVersion: 0, owners: null, ownerColors: [], occupied: null, showProvinceBorders: false, showRivers: true,
-  showResources: false, cities: [], labels: [], routes: [], fronts: [], battles: [], hazards: [], selectedProvince: -1, selectedCiv: -1,
+  showResources: false, cities: [], labels: [], routes: [], fronts: [], battles: [], hazards: [], strikes: [], artefacts: [], selectedProvince: -1, selectedCiv: -1,
   hoverProvince: -1, dimTerrain: 0,
 });
 
@@ -329,6 +334,30 @@ export class MapRenderer {
       ctx.strokeStyle = '#a0201a'; ctx.lineWidth = 1 * dpr; ctx.stroke();
     }
     ctx.globalAlpha = 1;
+    for (const m of s.strikes) {
+      const [sx, sy] = toScreen(m.x, m.y);
+      if (sx < -30 || sy < -30 || sx > cw + 30 || sy > ch + 30) continue;
+      if (m.kind === 'nuclear') {
+        ctx.globalAlpha = Math.max(0.35, 1 - m.age / 20);
+        drawTrefoil(ctx, sx, sy, (6 + 5 * m.size) * dpr);
+      } else {
+        // a crater stays on the map; the glow fades
+        ctx.globalAlpha = Math.max(0.55, 1 - m.age / 40);
+        drawImpact(ctx, sx, sy, (7 + 7 * m.size) * dpr, Math.max(0, 1 - m.age / 15));
+      }
+    }
+    ctx.globalAlpha = 1;
+    for (const a of s.artefacts) {
+      const [sx, sy] = toScreen(a.x, a.y);
+      if (sx < -30 || sy < -30 || sx > cw + 30 || sy > ch + 30) continue;
+      drawArtefact(ctx, sx, sy, 6.5 * dpr);
+      if (zoom >= 6) {
+        ctx.font = `600 ${Math.round(10 * dpr)}px Inter, system-ui, sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(8,20,30,0.8)'; ctx.strokeText(a.name, sx, sy + 9 * dpr);
+        ctx.fillStyle = '#9ff3ff'; ctx.fillText(a.name, sx, sy + 9 * dpr);
+      }
+    }
     // cities
     const showNames = zoom >= 7;
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
@@ -383,4 +412,39 @@ export class MapRenderer {
       ctx.restore();
     }
   }
+}
+
+/** Radiation trefoil: yellow disc, three black blades and a hub. */
+function drawTrefoil(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#1a1300'; ctx.lineWidth = Math.max(1, r * 0.12);
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#1a1300';
+  for (let k = 0; k < 3; k++) {
+    const a0 = -Math.PI / 2 + k * (2 * Math.PI / 3) - Math.PI / 6, a1 = a0 + Math.PI / 3;
+    ctx.beginPath(); ctx.moveTo(x + Math.cos(a0) * r * 0.28, y + Math.sin(a0) * r * 0.28);
+    ctx.arc(x, y, r * 0.86, a0, a1); ctx.arc(x, y, r * 0.28, a1, a0, true); ctx.closePath(); ctx.fill();
+  }
+  ctx.beginPath(); ctx.arc(x, y, r * 0.16, 0, Math.PI * 2); ctx.fill();
+}
+/** Meteorite crater: a dark pit with a ring and, while fresh, a fiery starburst. */
+function drawImpact(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, glow: number) {
+  if (glow > 0) {
+    ctx.save(); ctx.globalAlpha *= glow;
+    ctx.strokeStyle = '#ff8a2a'; ctx.lineWidth = Math.max(1, r * 0.16); ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5; ctx.moveTo(x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.9); ctx.lineTo(x + Math.cos(a) * r * 1.6, y + Math.sin(a) * r * 1.6); }
+    ctx.stroke(); ctx.restore();
+  }
+  ctx.fillStyle = '#2a1a12'; ctx.strokeStyle = '#e0a060'; ctx.lineWidth = Math.max(1, r * 0.18);
+  ctx.beginPath(); ctx.arc(x, y, r * 0.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#5a3a22'; ctx.beginPath(); ctx.arc(x - r * 0.15, y - r * 0.15, r * 0.35, 0, Math.PI * 2); ctx.fill();
+}
+/** Alien artefact: a glowing cyan diamond. */
+function drawArtefact(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  ctx.save();
+  ctx.shadowColor = '#5ff0ff'; ctx.shadowBlur = r * 1.4;
+  ctx.fillStyle = '#7ff6ff'; ctx.strokeStyle = '#08323a'; ctx.lineWidth = Math.max(1, r * 0.2);
+  ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.7, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.7, y); ctx.closePath();
+  ctx.fill(); ctx.shadowBlur = 0; ctx.stroke();
+  ctx.restore();
 }
