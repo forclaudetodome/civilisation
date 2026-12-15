@@ -24,4 +24,21 @@ describe('simulation', () => {
     const s = run('emerge', 'dawn', 800);
     expect(s.civs.length).toBeGreaterThan(0);
   });
+  it.each(['ancient', 'medieval', 'industrial', 'modern', 'custom'] as ScenarioId[])('scenario %s starts with states and runs cleanly', (sc) => {
+    const s = run('scen-' + sc, sc, 60);
+    const alive = s.civs.filter((c) => c.alive);
+    expect(alive.length).toBeGreaterThan(1);
+    for (const c of alive) {
+      expect(Number.isFinite(c.gdp)).toBe(true);
+      expect(Number.isFinite(c.stability)).toBe(true);
+      expect(c.techs.reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+    }
+    for (let p = 0; p < s.prov.pop.length; p++) expect(Number.isFinite(s.prov.pop[p])).toBe(true);
+  });
+  it('technology advances over time', () => {
+    const s = createScenario({ ...DEFAULT_SETTINGS, size: 'small', seed: 'tech-adv', scenario: 'ancient' });
+    const before = Math.max(...s.civs.map((c) => c.techScore));
+    for (let y = 0; y < 1000; y++) stepYear(s);
+    expect(Math.max(...s.civs.filter((c) => c.alive).map((c) => c.techScore))).toBeGreaterThan(before);
+  });
 });

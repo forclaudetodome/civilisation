@@ -1,5 +1,5 @@
 import type { World, WorldSettings } from './types';
-import type { Civ, SimEvent, WorldSeries } from './state';
+import type { Civ, Religion, SimEvent, WorldSeries } from './state';
 
 export type Speed = 0 | 1 | 2 | 3 | 4; // paused, normal, fast, very fast, max
 export const SPEED_YEARS_PER_SEC = [0, 1, 5, 20, Infinity];
@@ -14,8 +14,11 @@ export interface ViewUpdate {
   urban: Float32Array;
   culture: Int16Array;
   foodPC: Float32Array;
+  religion: Int16Array;
+  gdp: Float32Array;
   civs: CivSummary[];
   cultures?: { id: number; name: string; color: string; parent: number }[];
+  religions?: Religion[];
   cityNames?: string[];
   events: SimEvent[];
   speed: Speed;

@@ -6,6 +6,10 @@ import { societySystem } from './systems/society';
 import { expansionSystem, polityMaintenance } from './systems/polity';
 import { cultureDivergence, assimilation } from './systems/culture';
 import { statsSystem, snapshotOwners } from './systems/stats';
+import { economySystem } from './systems/economy';
+import { technologySystem } from './systems/technology';
+import { religionSystem } from './systems/religion';
+import { politicsSystem } from './systems/politics';
 
 export const SNAPSHOT_EVERY = 10;
 export const SERIES_EVERY = 5;
@@ -21,6 +25,11 @@ export function stepYear(s: SimState): SimEvent[] {
   migrationSystem(ctx);
   societySystem(ctx);
   expansionSystem(ctx);
+  statsSystem(ctx, false);
+  economySystem(ctx);
+  technologySystem(ctx);
+  religionSystem(ctx);
+  politicsSystem(ctx);
   if (s.year % 10 === 0) { cultureDivergence(ctx); assimilation(ctx); }
   statsSystem(ctx, s.year % SERIES_EVERY === 0);
   polityMaintenance(ctx);

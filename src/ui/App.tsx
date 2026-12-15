@@ -35,7 +35,7 @@ export function App() {
     return () => clearTimeout(t);
   }, [st.notifications]);
 
-  const scene = useMemo(() => buildScene(st, hover.tile), [st.world, st.view, st.layer, st.climateMode, st.selectedProvince, st.selectedCiv, st.civs, st.cityNames, st.cultures, hover.tile]);
+  const scene = useMemo(() => buildScene(st, hover.tile), [st.world, st.view, st.layer, st.climateMode, st.cultureMode, st.religions, st.selectedProvince, st.selectedCiv, st.civs, st.cityNames, st.cultures, hover.tile]);
 
   const onHover = useCallback((tile: number, x: number, y: number) => setHover({ tile, x, y }), []);
   const onClick = useCallback((tile: number) => {

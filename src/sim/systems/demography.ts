@@ -59,15 +59,17 @@ export function demographySystem(ctx: Ctx) {
     if (pop <= 0) { pr.foodPC[p] = 1; pr.agShare[p] = 0; continue; }
     const workers = pop * 0.55;
     const phi = FORAGER_FX.foodPerWorker * (1 - f) + fx.foodPerWorker * f;
+    // states withdraw part of the workforce from farming (rulers, soldiers, priests, artisans, townspeople)
+    const maxAg = own >= 0 ? 1 - Math.min(0.4, 0.04 + s.civs[own].policy.tax * 0.6 + fx.urbanCap * 0.5) : 0.97;
     const demand = pop;
     let lag: number, food: number;
     if (demand < cap * 0.98) {
       const x = -Math.log(1 - demand / cap);
       lag = (x * cap) / phi;
-      if (lag <= workers * 0.97) food = demand;
-      else { lag = workers * 0.97; food = cap * (1 - Math.exp(-lag * phi / cap)); }
+      if (lag <= workers * maxAg) food = demand;
+      else { lag = workers * maxAg; food = cap * (1 - Math.exp(-lag * phi / cap)); }
     } else {
-      lag = workers * 0.97;
+      lag = workers * maxAg;
       food = cap * (1 - Math.exp(-lag * phi / cap));
     }
     pr.agShare[p] = Math.min(1, lag / workers);
@@ -112,6 +114,15 @@ export function demographySystem(ctx: Ctx) {
   }
 }
 
-/** Demographic transition hook (Phase 3 lowers fertility with education, wealth & urbanisation). */
-export const transitionRegistry: { factor: (s: SimState, p: number) => number } = { factor: () => 1 };
-function birthTransition(s: SimState, p: number) { return transitionRegistry.factor(s, p); }
+/**
+ * Demographic transition: fertility falls as schooling, urbanisation, wealth and contraception spread
+ * (down to ~28% of the traditional level, i.e. ≈1.3% crude birth rate).
+ */
+function birthTransition(s: SimState, p: number) {
+  const o = s.prov.owner[p];
+  if (o < 0) return 1;
+  const c = s.civs[o];
+  const wealth = Math.max(0, Math.min(1, Math.log10(Math.max(1, c.gdpPC) / 600) / 1.8));
+  const t = Math.min(1, 0.35 * Math.min(1, c.education / 8) + 0.3 * Math.min(1, s.prov.urban[p] / 0.6) + 0.35 * wealth + 0.6 * c.fx.birthControl);
+  return 1 - 0.75 * t;
+}

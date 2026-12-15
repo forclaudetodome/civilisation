@@ -1,0 +1,208 @@
+import type { Ctx } from '../context';
+import type { Civ, SimState } from '../state';
+import { BASE_FX, type Fx } from '../fx';
+import { TECHS, TECH_COUNT, TECH_REQ_IDX, ERA_TECH_COUNT, techCost, TECH_INDEX, type Tech } from '../techs';
+import { ERAS, Res } from '../types';
+
+/** Derive a civilisation's effect multipliers from its known technologies and its spending. */
+export function computeFx(civ: Civ): Fx {
+  const fx: Fx = { ...BASE_FX };
+  for (let i = 0; i < TECH_COUNT; i++) {
+    if (!civ.techs[i]) continue;
+    const e = TECHS[i].fx;
+    if (e.farmYield) fx.farmYield *= e.farmYield;
+    if (e.foodPerWorker) fx.foodPerWorker *= e.foodPerWorker;
+    if (e.productivity) fx.productivity *= e.productivity;
+    if (e.mining) fx.mining *= e.mining;
+    if (e.manufacturing) fx.manufacturing *= e.manufacturing;
+    if (e.research) fx.research *= e.research;
+    if (e.transport) fx.transport *= e.transport;
+    if (e.military) fx.military *= e.military;
+    if (e.fishing) fx.fishing *= e.fishing;
+    if (e.health) fx.health += e.health;
+    if (e.sanitation) fx.sanitation += e.sanitation;
+    if (e.urbanCap) fx.urbanCap += e.urbanCap;
+    if (e.admin) fx.admin += e.admin;
+    if (e.literacy) fx.literacy += e.literacy;
+    if (e.birthControl) fx.birthControl += e.birthControl;
+    if (e.pollution) fx.pollution += e.pollution;
+    if (e.navRange) fx.navRange = Math.max(fx.navRange, e.navRange);
+    if (e.energyTier) fx.energyTier = Math.max(fx.energyTier, e.energyTier);
+  }
+  // public health spending and wealth extend life expectancy beyond what technology alone allows
+  fx.health = Math.min(0.97, fx.health + civ.health);
+  fx.sanitation = Math.min(0.95, fx.sanitation);
+  fx.urbanCap = Math.min(0.92, fx.urbanCap);
+  fx.pollution = Math.max(0.01, fx.pollution);
+  return fx;
+}
+
+export function hasTech(civ: Civ, id: string) { return civ.techs[TECH_INDEX[id]] === 1; }
+
+export function eraOf(civ: Civ): number {
+  let era = 0;
+  for (let e = 1; e < ERAS.length; e++) {
+    let k = 0;
+    for (let i = 0; i < TECH_COUNT; i++) if (TECHS[i].era === e && civ.techs[i]) k++;
+    if (k / ERA_TECH_COUNT[e] >= 0.4) era = e; else break;
+  }
+  return era;
+}
+export function techScoreOf(civ: Civ): number {
+  let s = 0;
+  for (let i = 0; i < TECH_COUNT; i++) if (civ.techs[i]) s += TECHS[i].era;
+  return s;
+}
+
+export function canResearch(civ: Civ, i: number): boolean {
+  if (civ.techs[i] || civ.banned[i]) return false;
+  for (const r of TECH_REQ_IDX[i]) if (!civ.techs[r]) return false;
+  return true;
+}
+
+function resourceOk(civ: Civ, t: Tech): boolean {
+  if (!t.res) return true;
+  return t.res.every((r) => (civ.resources[r] ?? 0) > 0);
+}
+
+/** Grant a technology (discovery, diffusion, conquest or intervention). */
+export function grantTech(ctx: Ctx, civ: Civ, i: number, how: 'discovered' | 'adopted' | 'granted' | 'seized') {
+  if (civ.techs[i]) return;
+  civ.techs[i] = 1;
+  civ.research[i] = 0;
+  const t = TECHS[i];
+  const s = ctx.s;
+  const firstEver = !s.civs.some((c) => c !== civ && c.techs[i]);
+  const prevEra = civ.era;
+  civ.era = eraOf(civ);
+  civ.techScore = techScoreOf(civ);
+  civ.fx = computeFx(civ);
+  if (how === 'discovered' || how === 'granted') {
+    const imp = firstEver && t.era >= 2 ? 3 : t.era >= 6 ? 2 : 1;
+    ctx.emit('tech', how === 'granted' ? 2 : (imp as 1 | 2 | 3),
+      firstEver ? `${t.name} invented in ${civ.name}` : `${civ.name} develops ${t.name}`,
+      `${t.desc}${firstEver ? ' This is a world first.' : ''}${how === 'granted' ? ' (Introduced by the overseer.)' : ''}`, [civ.id], civ.capital);
+  }
+  if (civ.era > prevEra && civ.era >= 2) {
+    const eraFirst = !s.civs.some((c) => c !== civ && c.alive && c.era >= civ.era);
+    ctx.emit('tech', eraFirst && civ.era >= 3 ? 3 : 2, `${civ.name} enters the ${ERAS[civ.era]}`,
+      eraFirst ? `${civ.name} is the first civilisation to reach the ${ERAS[civ.era]}.` : `${civ.name} has adopted most ${ERAS[civ.era]} technologies.`, [civ.id], civ.capital);
+    if (ERAS[civ.era] === 'Industrial') ctx.emit('economy', 3, `${civ.name} industrialises`, `Steam power and factories begin transforming ${civ.name}'s economy.`, [civ.id], civ.capital);
+  }
+}
+
+/**
+ * RESEARCH. Research capacity grows with population (sub-linearly), the share of people freed from
+ * farming, education, cities, stability and institutions:
+ *   RP = 0.4·(pop/10k)^0.55 · (0.3 + 0.9·nonAg) · (0.4 + edu/6) · (0.6 + 0.6·stability) · fx.research · (1 + 2·tech sector share)
+ * Points are spread over the three most favoured available technologies. Preferences follow
+ * circumstances (coastal → navigation, at war → military, hungry → agriculture, resources → industry),
+ * and technologies already known by contacts are favoured and cheaper (diffusion). Weights are scaled
+ * by (reference cost / cost)^0.7 so that civilisations pursue ideas within reach rather than stalling.
+ * Missing resources make a technology four times as costly. Discovery happens when progress ≥ cost.
+ */
+export function technologySystem(ctx: Ctx) {
+  const s = ctx.s;
+  for (const civ of s.civs) {
+    if (!civ.alive) continue;
+    const nonAg = 1 - civ.agShare;
+    const techShare = civ.gdp > 0 ? civ.sectors[7] / civ.gdp : 0;
+    const rp = 0.4 * Math.pow(civ.pop / 1e4, 0.55) * (0.3 + 0.9 * nonAg) * (0.4 + civ.education / 6) * (0.6 + 0.6 * civ.stability)
+      * civ.fx.research * (1 + 2 * techShare);
+    civ.researchRate = rp;
+    const contacts = contactsOf(s, civ);
+    const cands: { i: number; w: number; cost: number }[] = [];
+    for (let i = 0; i < TECH_COUNT; i++) {
+      if (!canResearch(civ, i)) continue;
+      const t = TECHS[i];
+      let known = 0;
+      for (const c of contacts) if (s.civs[c.id].techs[i]) known += c.w;
+      known = Math.min(1, known);
+      let cost = techCost(t) * (1 - 0.6 * known) * (resourceOk(civ, t) ? 1 : 4);
+      // Era gap: things far ahead of the civ's era are much harder
+      if (t.era > civ.era + 1) cost *= Math.pow(3, t.era - civ.era - 1);
+      let w = 1 + known * 2 + preference(s, civ, t);
+      if (!resourceOk(civ, t)) w *= 0.3;
+      // researchers favour what is within reach: far more expensive ideas are pursued less
+      w *= Math.min(1.5, Math.pow((50 * Math.pow(2.03, civ.era + 1)) / cost, 0.7));
+      cands.push({ i, w, cost });
+    }
+    if (!cands.length) continue;
+    cands.sort((a, b) => b.w - a.w);
+    const top = cands.slice(0, 3);
+    const tw = top.reduce((a, c) => a + c.w, 0);
+    civ.focus = TECHS[top[0].i].name;
+    for (const c of top) {
+      civ.research[c.i] += rp * (c.w / tw);
+      if (civ.research[c.i] >= c.cost) {
+        const known = contacts.some((k) => s.civs[k.id].techs[c.i]);
+        grantTech(ctx, civ, c.i, known ? 'adopted' : 'discovered');
+      }
+    }
+    // passive diffusion of everything contacts know (slow): learning by observation & trade
+    for (const c of contacts) {
+      const o = s.civs[c.id];
+      for (let i = 0; i < TECH_COUNT; i++) {
+        if (!o.techs[i] || !canResearch(civ, i)) continue;
+        civ.research[i] += techCost(TECHS[i]) * 0.004 * c.w * (0.5 + civ.education / 8);
+      }
+    }
+  }
+}
+
+/** Contact weights with other civilisations: shared borders, sea links and (phase 4) trade partners. Cached per year. */
+const contactCache = new WeakMap<SimState, { year: number; map: Map<number, { id: number; w: number }[]> }>();
+export function contactsOf(s: SimState, civ: Civ): { id: number; w: number }[] {
+  let c = contactCache.get(s);
+  if (!c || c.year !== s.year) { c = { year: s.year, map: computeContacts(s) }; contactCache.set(s, c); }
+  return c.map.get(civ.id) ?? [];
+}
+function computeContacts(s: SimState): Map<number, { id: number; w: number }[]> {
+  const pr = s.prov, geo = s.world.provinces;
+  const acc = new Map<number, Map<number, number>>();
+  const add = (a: number, b: number, w: number) => {
+    let m = acc.get(a); if (!m) acc.set(a, (m = new Map()));
+    m.set(b, (m.get(b) ?? 0) + w);
+  };
+  for (let p = 0; p < pr.owner.length; p++) {
+    const a = pr.owner[p]; if (a < 0) continue;
+    const g = geo[p];
+    for (const n of g.neighbors) { const o = pr.owner[n]; if (o >= 0 && o !== a) add(a, o, 0.12); }
+    const nav = s.civs[a].fx.navRange;
+    for (let k = 0; k < g.seaLinks.length; k++) if (g.seaDist[k] <= nav) { const o = pr.owner[g.seaLinks[k]]; if (o >= 0 && o !== a) add(a, o, 0.06); }
+  }
+  const extra = (s as any).tradeContacts as Map<number, Map<number, number>> | undefined;
+  if (extra) for (const [a, m] of extra) for (const [o, w] of m) add(a, o, w);
+  const out = new Map<number, { id: number; w: number }[]>();
+  for (const [a, m] of acc) out.set(a, [...m.entries()].filter(([id]) => s.civs[id].alive).map(([id, w]) => ({ id, w: Math.min(0.8, w) })));
+  return out;
+}
+
+function preference(s: SimState, civ: Civ, t: Tech): number {
+  const cap = s.world.provinces[civ.capital];
+  const cul = s.cultures[civ.culture]?.traits ?? [0, 0, 0, 0, 0];
+  switch (t.cat) {
+    case 'Agriculture': return civ.agShare > 0.6 ? 0.8 : 0.3;
+    case 'Navigation': return cap?.coastal ? 0.6 + cul[2] * 0.3 : -0.4;
+    case 'Military': return 0.2 + cul[1] * 0.5 + civ.warExhaustion;
+    case 'Mathematics': case 'Writing': return 0.4 + cul[4] * 0.3;
+    case 'Metallurgy': return ((civ.resources[Res.Iron] ?? 0) + (civ.resources[Res.Copper] ?? 0) > 0 ? 0.5 : 0);
+    case 'Energy': return (civ.resources[Res.Coal] ?? 0) > 0 ? 0.6 : 0.1;
+    case 'Medicine': return civ.urban * 1.5;
+    case 'Manufacturing': return 0.3 + cul[2] * 0.3;
+    default: return 0.2;
+  }
+}
+
+/** Starting technologies for a civilisation at a given era (used by scenarios). */
+export function grantEra(civ: Civ, era: number, completeness: number, rng: { next(): number }) {
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < TECH_COUNT; i++) {
+      const t = TECHS[i];
+      if (civ.techs[i] || t.era > era) continue;
+      if (!TECH_REQ_IDX[i].every((r) => civ.techs[r])) continue;
+      if (t.era < era || rng.next() < completeness) civ.techs[i] = 1;
+    }
+  }
+  civ.era = eraOf(civ); civ.techScore = techScoreOf(civ); civ.fx = computeFx(civ);
+}

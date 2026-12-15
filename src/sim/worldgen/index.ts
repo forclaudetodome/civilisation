@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS: WorldSettings = {
   scenario: 'dawn',
   initialPopulations: 6,
   startingCivs: 8,
-  startEra: 1,
+  startEra: 4,
   populationScale: 1,
 };
 

@@ -1,3 +1,4 @@
+import { techLevel } from '../techs';
 import type { Ctx } from '../context';
 
 /** Recompute per-civilisation aggregates; sample history series and border snapshots. */
@@ -23,6 +24,13 @@ export function statsSystem(ctx: Ctx, record: boolean) {
   const S = s.series;
   S.year.push(s.year); S.pop.push(wpop); S.civs.push(s.civs.filter((c) => c.alive).length);
   S.urban.push(wpop > 0 ? wurban / wpop : 0); S.farming.push(wpop > 0 ? wfarm / wpop : 0);
+  let gdp = 0, tech = 0, tp = 0;
+  for (let p = 0; p < geo.length; p++) gdp += pr.gdp[p];
+  for (const c of s.civs) if (c.alive) { tech += techLevel(c.techs, c.era) * c.pop; tp += c.pop; }
+  S.gdp.push(gdp); S.tech.push(tp > 0 ? tech / tp : 0);
+  S.wars.push(((s as any).wars?.filter?.((w: any) => !w.ended).length) ?? 0);
+  S.tradeLinks.push(((s as any).trade?.length) ?? 0);
+  S.religions.push(new Set(Array.from(pr.religion).filter((r) => r >= 0)).size);
   for (const c of s.civs) {
     if (!c.alive) continue;
     const prev = c.series.pop.length ? c.series.pop[c.series.pop.length - 1] : 0;
@@ -30,6 +38,7 @@ export function statsSystem(ctx: Ctx, record: boolean) {
       if (prev > 0 && prev < m && c.pop >= m) ctx.emit('population', m >= 1e7 ? 3 : 2, `${c.name} passes ${fmtM(m)} people`, `The population of ${c.name} has grown past ${fmtM(m)}.`, [c.id], c.capital);
     }
     c.series.year.push(s.year); c.series.pop.push(c.pop); c.series.territory.push(c.provinces);
+    c.series.gdp.push(c.gdp); c.series.tech.push(Math.round(techLevel(c.techs, c.era) * 100) / 100); c.series.stability.push(c.stability); c.series.military.push(c.military);
   }
 }
 const fmtM = (m: number) => (m >= 1e9 ? `${m / 1e9} billion` : `${m / 1e6} million`);

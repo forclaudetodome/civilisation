@@ -51,8 +51,13 @@ IndexedDB and can be exported to / imported from files.
 - **Living world** (Phase 2): forager bands spread over the planet, agriculture is invented independently and diffuses,
   populations grow to the limits of their food supply, migrate, found settlements, form tribes and chiefdoms that
   become civilisations and expand. Two starting scenarios: *Untouched world* and *Dawn of civilisation*.
-- **Interface**: time controls with auto-pause on major events, civilisation list with search, civilisation and region
-  panels with history charts, recent-events feed and notifications, Political / Population / Culture layers.
+- **Civilisation systems** (Phase 3): an 85-technology tree over 12 eras with research, diffusion and resource
+  requirements; economies with capital, sectors, state budgets, education, health and living standards; eleven
+  forms of government with satisfaction, stability, revolutions, coups and reforms; organised religions that are
+  founded and spread. All seven starting scenarios: Untouched, Dawn, Ancient, Medieval, Industrial, Modern and Custom.
+- **Interface**: time controls with auto-pause on major events, civilisation list with search, civilisation panel
+  (economy, sectors, budget, politics, technology tree, history charts) and region panel, recent-events feed and
+  notifications, Political / Physical / Population / Resources / Economy / Technology / Religion & culture / Climate layers.
 - **Saving**: multiple named saves in IndexedDB, automatic save of the current world, resume on reload,
   export/import as compressed files.
 

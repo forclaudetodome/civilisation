@@ -4,7 +4,9 @@ import { DEFAULT_SETTINGS } from '../sim/worldgen';
 import type { WorldSettings, WorldSize } from '../sim/types';
 import { randomSeedString } from '../sim/rng';
 import { client } from './client';
-import { SCENARIOS } from '../sim/scenario';
+import { SCENARIOS, ERA_START_YEAR } from '../sim/scenario';
+import { ERAS } from '../sim/types';
+import { fmtYear } from './components';
 
 export function NewWorldDialog({ onClose }: { onClose: () => void }) {
   const [s, setS] = useState<WorldSettings>(() => ({ ...DEFAULT_SETTINGS, seed: randomSeedString() }));
@@ -16,6 +18,7 @@ export function NewWorldDialog({ onClose }: { onClose: () => void }) {
       temperature: (r() - 0.5) * 1.2, moisture: (r() - 0.5) * 1.2, resourceAbundance: 0.7 + r() * 0.8, fertility: 0.8 + r() * 0.4,
     });
   };
+  const stateless = s.scenario === 'untouched' || s.scenario === 'dawn';
   const create = () => { client.newWorld({ ...s, name: s.name.trim() || 'New World' }); onClose(); };
   return (
     <Modal title="Create a new world" onClose={onClose} width={680}>
@@ -44,9 +47,22 @@ export function NewWorldDialog({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         </div>
-        <div>
-          <Slider label={s.scenario === 'untouched' ? 'Initial forager bands' : 'Farming heartlands'} value={s.initialPopulations} min={1} max={16} step={1} onChange={(v) => set({ initialPopulations: v })} />
-        </div>
+        {stateless ? (
+          <div>
+            <Slider label={s.scenario === 'untouched' ? 'Initial forager bands' : 'Farming heartlands'} value={s.initialPopulations} min={1} max={16} step={1} onChange={(v) => set({ initialPopulations: v })} />
+          </div>
+        ) : (
+          <div>
+            <Slider label="Starting civilisations" value={s.startingCivs} min={2} max={40} step={1} onChange={(v) => set({ startingCivs: v })}
+              hint="More may emerge later from stateless peoples" />
+          </div>
+        )}
+        {s.scenario === 'custom' && (
+          <div className="col-span-2">
+            <Slider label="Starting era" value={Math.max(1, s.startEra)} min={1} max={11} step={1} onChange={(v) => set({ startEra: v })}
+              format={(v) => `${ERAS[v]} · ${fmtYear(ERA_START_YEAR[v])}`} />
+          </div>
+        )}
         <div>
           <Slider label="Initial population size" value={s.populationScale} min={0.3} max={3} onChange={(v) => set({ populationScale: v })} format={(v) => `×${v.toFixed(1)}`} />
         </div>

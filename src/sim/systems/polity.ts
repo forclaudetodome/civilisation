@@ -2,8 +2,13 @@ import type { Ctx } from '../context';
 import type { Civ, GovType } from '../state';
 import { placeName, adjectiveFrom, cityName } from '../names';
 import { civColor, makeFlag } from '../identity';
-import { fxOf } from '../fx';
+import { fxOf, BASE_FX } from '../fx';
+import { TECH_COUNT, TECH_INDEX, TECHS } from '../techs';
+import { GOVS, eraTaxFactor } from '../government';
+import { computeFx, eraOf, techScoreOf } from './technology';
+import { RES_COUNT } from '../types';
 import { dist } from '../grid';
+import { adminCapacity } from './economy';
 
 const GOV_LABEL: Record<GovType, string> = {
   tribal: 'Tribal confederation', chiefdom: 'Chiefdom', monarchy: 'Monarchy', empire: 'Empire', republic: 'Republic',
@@ -33,8 +38,33 @@ export function createCiv(ctx: Ctx, capital: number, opts: { government?: GovTyp
     id: s.civs.length, name, adjective: adjectiveFrom(lang, pn.root, rng), color, flag: makeFlag(rng, color),
     culture, founded: s.year, alive: true, died: null, capital, government: opts.government ?? 'chiefdom', govSince: s.year,
     parent: opts.parent ?? -1, pop: 0, provinces: 0, area: 0, urban: 0, peakPop: 0, peakProvinces: 0,
-    series: { year: [], pop: [], territory: [] }, events: [],
+    series: { year: [], pop: [], territory: [], gdp: [], tech: [], stability: [], military: [] }, events: [],
+    govHistory: [{ year: s.year, gov: opts.government ?? 'chiefdom' }],
+    techs: new Uint8Array(TECH_COUNT), research: new Float32Array(TECH_COUNT), banned: new Uint8Array(TECH_COUNT),
+    era: 0, techScore: 0, researchRate: 0, focus: '',
+    religion: s.prov.religion[capital], education: 0.2, health: 0, satisfaction: 0.55, stability: 0.55, legitimacy: 0.5, warExhaustion: 0, diversity: 0,
+    gdp: 0, gdpPrev: 0, gdpGrowth: 0, gdpPC: 0, sectors: [0, 0, 0, 0, 0, 0, 0, 0], agShare: 0.9, unemployment: 0.02, revenue: 0, treasury: 0,
+    livingStd: 0, expectations: 0, inequality: 0.3, military: 0, milStock: 0,
+    policy: { tax: 0.05, spend: { ...GOVS[opts.government ?? 'chiefdom'].spend }, migration: 'normal', trade: 'normal', lockedUntil: -1e9 },
+    fx: BASE_FX, resources: new Array(RES_COUNT).fill(0),
   };
+  const parent = opts.parent !== undefined && opts.parent >= 0 ? s.civs[opts.parent] : null;
+  if (parent) {
+    civ.techs.set(parent.techs); civ.education = parent.education; civ.health = parent.health;
+    civ.policy = { ...parent.policy, spend: { ...parent.policy.spend }, lockedUntil: -1e9 };
+  } else {
+    civ.techs[TECH_INDEX.agriculture] = 1;
+    for (let i = 0; i < TECH_COUNT; i++) if (TECHS[i].era === 1 && rng.chance(0.4) && TECHS[i].req.every((r) => civ.techs[TECH_INDEX[r]])) civ.techs[i] = 1;
+    // knowledge picked up from established neighbours before statehood
+    for (const n of s.world.provinces[capital].neighbors) {
+      const o = s.prov.owner[n];
+      if (o < 0) continue;
+      const nb = s.civs[o];
+      for (let i = 0; i < TECH_COUNT; i++) if (nb.techs[i] && TECHS[i].era <= nb.era - 1 && rng.chance(0.5) && TECHS[i].req.every((r) => civ.techs[TECH_INDEX[r]])) civ.techs[i] = 1;
+    }
+  }
+  civ.era = eraOf(civ); civ.techScore = techScoreOf(civ); civ.fx = computeFx(civ);
+  civ.policy.tax = GOVS[civ.government].tax * eraTaxFactor(civ.era);
   s.civs.push(civ);
   s.prov.owner[capital] = civ.id;
   ensureCityName(ctx, capital);
@@ -42,10 +72,7 @@ export function createCiv(ctx: Ctx, capital: number, opts: { government?: GovTyp
 }
 
 /** Number of regions a state can hold before administration breaks down. */
-export function adminLimit(ctx: Ctx, civ: Civ): number {
-  const fx = fxOf(ctx.s, civ.id);
-  return fx.admin * (1 + 0.35 * Math.log10(1 + civ.pop / 50000));
-}
+export function adminLimit(_ctx: Ctx, civ: Civ): number { return adminCapacity(civ); }
 
 /**
  * PEACEFUL EXPANSION. States absorb adjacent unclaimed regions (tribal peoples or empty land)

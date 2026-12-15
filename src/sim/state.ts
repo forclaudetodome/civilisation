@@ -1,6 +1,7 @@
 import type { World, WorldSettings } from './types';
 import type { Language } from './names';
 import type { FlagSpec } from './identity';
+import type { Fx } from './fx';
 import { generateWorld } from './worldgen';
 import { SAVE_FORMAT_VERSION } from '../config';
 
@@ -25,6 +26,9 @@ export interface ProvState {
   migration: Float32Array;  // net migrants last year
   settled: Int32Array;      // year a permanent settlement was founded (or MIN for none)
   droughtYears: Uint8Array;
+  religion: Int16Array;     // religion id, -1 = folk/animist traditions
+  capital: Float32Array;    // physical capital stock ($)
+  gdp: Float32Array;        // output last year ($)
 }
 
 export interface Culture {
@@ -41,7 +45,24 @@ export interface Culture {
 
 export type GovType = 'tribal' | 'chiefdom' | 'monarchy' | 'empire' | 'republic' | 'democracy' | 'oligarchy' | 'theocracy' | 'authoritarian' | 'socialist' | 'federation';
 
-export interface CivSeries { year: number[]; pop: number[]; territory: number[]; }
+export interface CivSeries { year: number[]; pop: number[]; territory: number[]; gdp: number[]; tech: number[]; stability: number[]; military: number[]; }
+
+export const SECTORS = ['Agriculture', 'Mining', 'Manufacturing', 'Construction', 'Energy', 'Services', 'Trade', 'Technology'] as const;
+
+export interface Spending { military: number; education: number; health: number; infrastructure: number; administration: number; welfare: number; }
+export interface Policy {
+  tax: number;               // share of GDP collected (before efficiency)
+  spend: Spending;           // budget shares (sum to 1)
+  migration: 'open' | 'normal' | 'restricted';
+  trade: 'open' | 'normal' | 'closed';
+  /** Year until which the overseer's policy is respected (the state otherwise adjusts its own policy). */
+  lockedUntil: number;
+}
+
+export interface Religion {
+  id: number; name: string; color: string; founded: number; origin: number; culture: number;
+  proselytism: number; tolerance: number; organisation: number; deity: string;
+}
 
 export interface Civ {
   id: number;
@@ -66,6 +87,39 @@ export interface Civ {
   peakProvinces: number;
   series: CivSeries;
   events: number[];        // ids into SimState.events (capped)
+  govHistory: { year: number; gov: GovType }[];
+  // technology
+  techs: Uint8Array;       // 1 = known
+  research: Float32Array;  // progress towards each tech
+  banned: Uint8Array;      // 1 = suppressed by the overseer
+  era: number;
+  techScore: number;
+  researchRate: number;
+  focus: string;           // current main research
+  // society
+  religion: number;        // state religion (-1 folk)
+  education: number;       // mean years of schooling
+  health: number;          // 0..1 health index
+  satisfaction: number;    // 0..1
+  stability: number;       // 0..1
+  legitimacy: number;      // 0..1
+  warExhaustion: number;   // 0..1
+  diversity: number;       // 0..1 share of population not of the ruling culture
+  // economy
+  gdp: number; gdpPrev: number; gdpGrowth: number; gdpPC: number;
+  sectors: number[];       // output by SECTORS
+  agShare: number;         // employment share in agriculture
+  unemployment: number;
+  revenue: number;
+  treasury: number;
+  livingStd: number;       // 0..1
+  expectations: number;    // remembered living standard
+  inequality: number;      // 0..1
+  military: number;        // military strength index
+  milStock: number;        // accumulated military capital
+  policy: Policy;
+  fx: Fx;
+  resources: number[];     // accessible resource amounts by Res
 }
 
 export type EventCategory = 'civ' | 'population' | 'politics' | 'war' | 'diplomacy' | 'tech' | 'economy' | 'culture' | 'disaster' | 'intervention';
@@ -81,7 +135,7 @@ export interface SimEvent {
   province: number;        // -1 if none
 }
 
-export interface WorldSeries { year: number[]; pop: number[]; civs: number[]; urban: number[]; farming: number[]; }
+export interface WorldSeries { year: number[]; pop: number[]; civs: number[]; urban: number[]; farming: number[]; gdp: number[]; tech: number[]; wars: number[]; tradeLinks: number[]; religions: number[]; }
 
 export interface SimState {
   version: number;
@@ -93,6 +147,7 @@ export interface SimState {
   prov: ProvState;
   cityNames: string[];      // per province ('' until a settlement exists)
   cultures: Culture[];
+  religions: Religion[];
   civs: Civ[];
   events: SimEvent[];
   nextEventId: number;
@@ -108,6 +163,7 @@ export function emptyProvState(P: number): ProvState {
     foodPC: new Float32Array(P).fill(1), capacity: new Float32Array(P), agShare: new Float32Array(P),
     births: new Float32Array(P), deaths: new Float32Array(P), migration: new Float32Array(P),
     settled: new Int32Array(P).fill(-2147483648), droughtYears: new Uint8Array(P),
+    religion: new Int16Array(P).fill(-1), capital: new Float32Array(P), gdp: new Float32Array(P),
   };
 }
 
@@ -122,8 +178,8 @@ export function baseState(settings: WorldSettings, world?: World): SimState {
     world: w,
     prov: emptyProvState(P),
     cityNames: new Array(P).fill(''),
-    cultures: [], civs: [], events: [], nextEventId: 1,
+    cultures: [], religions: [], civs: [], events: [], nextEventId: 1,
     ownerSnapshots: [],
-    series: { year: [], pop: [], civs: [], urban: [], farming: [] },
+    series: { year: [], pop: [], civs: [], urban: [], farming: [], gdp: [], tech: [], wars: [], tradeLinks: [], religions: [] },
   };
 }

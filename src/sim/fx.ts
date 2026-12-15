@@ -16,16 +16,21 @@ export interface Fx {
   military: number;      // quality multiplier
   research: number;      // research multiplier
   fishing: number;       // fisheries multiplier
+  productivity: number;  // labour productivity multiplier outside agriculture
+  mining: number;
+  manufacturing: number;
+  literacy: number;      // ceiling on mean years of schooling
+  birthControl: number;  // 0..1
+  pollution: number;     // environmental impact per unit output
+  energyTier: number;    // 0 muscle, 1 water/wind, 2 coal, 3 oil/electric, 4 nuclear/renewable, 5 fusion
 }
 
 export const BASE_FX: Fx = {
   farmYield: 1, foodPerWorker: 3.6, health: 0.1, sanitation: 0, urbanCap: 0.12, admin: 6, navRange: 2,
-  transport: 1, military: 1, research: 1, fishing: 1,
+  transport: 1, military: 1, research: 1, fishing: 1, productivity: 1, mining: 1, manufacturing: 1, literacy: 0.5,
+  birthControl: 0, pollution: 0.05, energyTier: 0,
 };
 export const FORAGER_FX: Fx = { ...BASE_FX, foodPerWorker: 3.3, urbanCap: 0.0, admin: 1 };
 
 /** Overridable hook so later systems can supply per-civ effects without circular imports. */
-export const fxRegistry: { forCiv: (s: SimState, civ: number) => Fx } = {
-  forCiv: () => BASE_FX,
-};
-export function fxOf(s: SimState, civ: number): Fx { return civ < 0 ? BASE_FX : fxRegistry.forCiv(s, civ); }
+export function fxOf(s: SimState, civ: number): Fx { return civ < 0 ? BASE_FX : s.civs[civ].fx; }
