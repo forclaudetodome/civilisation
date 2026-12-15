@@ -1,3 +1,4 @@
+import { Overseer } from './Overseer';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { client } from './client';
 import { useStore } from './store';
@@ -22,7 +23,9 @@ export function App() {
   useEffect(() => { client.resumeLatest().then((ok) => { if (!ok) client.store.set({ dialog: 'new' }); }); }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).tagName === 'INPUT' || client.store.get().dialog) return;
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || client.store.get().dialog) return;
+      if (e.code === 'KeyO' && client.store.get().view) client.store.set((s) => ({ overseerOpen: !s.overseerOpen }));
       if (e.code === 'Space') { e.preventDefault(); const sp = client.store.get().speed; client.setSpeed(sp > 0 ? 0 : 1); }
     };
     window.addEventListener('keydown', onKey);
@@ -35,7 +38,7 @@ export function App() {
     return () => clearTimeout(t);
   }, [st.notifications]);
 
-  const scene = useMemo(() => buildScene(st, hover.tile), [st.world, st.view, st.layer, st.climateMode, st.cultureMode, st.religions, st.wars, st.tradeLinks, st.epidemics, st.selectedProvince, st.selectedCiv, st.civs, st.cityNames, st.cultures, hover.tile]);
+  const scene = useMemo(() => buildScene(st, hover.tile), [st.world, st.view, st.layer, st.climateMode, st.cultureMode, st.religions, st.wars, st.tradeLinks, st.epidemics, st.selectedProvince, st.selectedCiv, st.civs, st.cityNames, st.cultures, st.geoVersion, hover.tile]);
 
   const onHover = useCallback((tile: number, x: number, y: number) => setHover({ tile, x, y }), []);
   const onClick = useCallback((tile: number) => {
@@ -53,7 +56,9 @@ export function App() {
       <div className="flex-1 relative overflow-hidden">
         <MapView world={st.world} terrain={st.terrain} scene={scene} onHover={onHover} onClick={onClick} focus={st.focus} />
         {st.world && st.leftOpen && <LeftPanel />}
-        {st.world && <RightPanel />}
+        {st.world && !st.overseerOpen && <RightPanel />}
+        {st.world && st.overseerOpen && <Overseer />}
+        <Toast />
         {st.world && <PanelToggle />}
         {st.world && st.view && <EventsBar />}
         <Notifications />
@@ -74,6 +79,21 @@ export function App() {
       </div>
       {st.dialog === 'new' && <NewWorldDialog onClose={() => client.store.set({ dialog: null })} />}
       {st.dialog === 'saves' && <SavesDialog onClose={() => client.store.set({ dialog: null })} />}
+    </div>
+  );
+}
+
+function Toast() {
+  const toast = useStore(client.store, (s) => s.toast);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => client.store.set({ toast: null }), 4500);
+    return () => clearTimeout(t);
+  }, [toast]);
+  if (!toast) return null;
+  return (
+    <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 panel rounded-lg px-4 py-2 text-[12.5px] z-40 max-w-lg fade-in">
+      {toast} <button className="ml-2 btn btn-ghost" onClick={() => client.store.set({ toast: null })} aria-label="Dismiss">✕</button>
     </div>
   );
 }

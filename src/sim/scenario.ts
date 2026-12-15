@@ -107,7 +107,7 @@ export function createScenario(settings: WorldSettings): SimState {
     s.events = []; s.nextEventId = 1;
     for (const c of s.civs) { c.events = []; c.series = { year: [], pop: [], territory: [], gdp: [], tech: [], stability: [], military: [] }; c.founded = Math.min(c.founded, y0); c.govHistory = [{ year: y0, gov: c.government }]; c.govSince = y0 - 30; }
     s.series = emptyWorldSeries();
-    s.disasters = []; s.epidemics = []; s.prov.infected.fill(-1);
+    s.disasters = []; s.epidemics = []; s.prov.infected.fill(-1); s.interventions = [];
     s.ownerSnapshots = [];
     // wars, alliances and battles of the warm-up are not part of the record
     s.wars = []; s.battles = []; s.relations = {}; s.prov.controller.fill(-1);

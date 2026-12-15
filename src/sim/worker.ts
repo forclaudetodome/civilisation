@@ -4,6 +4,9 @@ import type { SimEvent, SimState } from './state';
 import { createScenario } from './scenario';
 import { stepYear } from './engine';
 import { renderTerrain } from '../render/terrainImage';
+import { Ctx } from './context';
+import { applyIntervention } from './interventions';
+import type { GeoPatch } from './protocol';
 
 let state: SimState | null = null;
 let speed: Speed = 0;
@@ -14,6 +17,7 @@ let lastReligionCount = -1;
 let lastWarKey = '';
 let lastTradeKey = '';
 let lastEpiKey = '';
+let lastIntCount = -1;
 let lastNamesKey = '';
 let yearAcc = 0;
 let lastTick = 0;
@@ -27,7 +31,7 @@ function sendReady(fresh: boolean) {
   if (!state) return;
   const terrain = renderTerrain(state.world);
   post({ type: 'ready', world: state.world, terrain, worldId: state.worldId, year: state.year, startYear: state.startYear, fresh }, [terrain.data.buffer]);
-  lastCultureCount = -1; lastReligionCount = -1; lastWarKey = ''; lastTradeKey = ''; lastEpiKey = ''; lastNamesKey = ''; pending = [];
+  lastCultureCount = -1; lastReligionCount = -1; lastWarKey = ''; lastTradeKey = ''; lastEpiKey = ''; lastIntCount = -1; lastNamesKey = ''; pending = [];
   postView();
 }
 
@@ -60,6 +64,7 @@ function postView() {
   if (tk !== lastTradeKey) { lastTradeKey = tk; view.tradeLinks = s.tradeLinks.map((t) => ({ ...t })); }
   const ek = s.epidemics.length + ':' + s.epidemics.reduce((a, e) => a + e.regions + (e.end ?? 0), 0);
   if (ek !== lastEpiKey) { lastEpiKey = ek; view.epidemics = s.epidemics.map((e) => ({ ...e })); }
+  if (s.interventions.length !== lastIntCount) { lastIntCount = s.interventions.length; view.interventions = s.interventions.map((r) => ({ ...r })); }
   if (s.religions.length !== lastReligionCount) {
     lastReligionCount = s.religions.length;
     view.religions = s.religions.map((r) => ({ ...r }));
@@ -137,6 +142,25 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       case 'autopause':
         autoPause = msg.enabled;
         break;
+      case 'intervene': {
+        if (!state) return;
+        const ctx = new Ctx(state);
+        const res = applyIntervention(ctx, msg.action);
+        ctx.finish();
+        if (ctx.newEvents.length) pending.push(...ctx.newEvents);
+        let geo: GeoPatch | undefined;
+        const k = msg.action.kind;
+        if (res.ok && (k === 'fertility' || k === 'world-fertility' || k === 'deposit' || k === 'world-resources')) {
+          const w = state.world;
+          const ids = 'province' in msg.action ? [msg.action.province] : w.provinces.map((g) => g.id);
+          geo = { provinces: ids.map((id) => ({ id, arable: w.provinces[id].arable, livestock: w.provinces[id].livestock, deposits: w.provinces[id].deposits.slice() })), tiles: [] };
+          if (k === 'deposit' || k === 'world-resources') for (let i = 0; i < w.resource.length; i++) if (w.resource[i]) geo.tiles.push([i, w.resource[i], w.resourceAmt[i]]);
+        }
+        dirty = true;
+        postView();
+        post({ type: 'result', reqId: msg.reqId, data: { ok: res.ok, message: res.message, geo } });
+        break;
+      }
       case 'advance':
         advanceLeft += msg.years; dirty = true;
         break;

@@ -109,7 +109,8 @@ export function technologySystem(ctx: Ctx) {
     const techShare = civ.gdp > 0 ? civ.sectors[7] / civ.gdp : 0;
     const rp = 0.4 * Math.pow(civ.pop / 1e4, 0.55) * (0.3 + 0.9 * nonAg) * (0.4 + civ.education / 6) * (0.6 + 0.6 * civ.stability)
       * civ.fx.research * (1 + 2 * techShare);
-    civ.researchRate = rp;
+    const boosted = s.year < civ.boostUntil ? rp * civ.researchBoost : rp;
+    civ.researchRate = boosted;
     const contacts = contactsOf(s, civ);
     const cands: { i: number; w: number; cost: number }[] = [];
     for (let i = 0; i < TECH_COUNT; i++) {
@@ -133,7 +134,7 @@ export function technologySystem(ctx: Ctx) {
     const tw = top.reduce((a, c) => a + c.w, 0);
     civ.focus = TECHS[top[0].i].name;
     for (const c of top) {
-      civ.research[c.i] += rp * (c.w / tw);
+      civ.research[c.i] += boosted * (c.w / tw);
       if (civ.research[c.i] >= c.cost) {
         const known = contacts.some((k) => s.civs[k.id].techs[c.i]);
         grantTech(ctx, civ, c.i, known ? 'adopted' : 'discovered');

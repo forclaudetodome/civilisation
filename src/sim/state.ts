@@ -132,6 +132,8 @@ export interface Civ {
   colonies: number;        // overseas colonial regions held
   disasterShock: number;   // 0..1 recent disasters and epidemics (lowers satisfaction, decays)
   emissions: number;       // fossil carbon emitted per year (relative units)
+  researchBoost: number;   // research multiplier set by the overseer
+  boostUntil: number;      // year the boost ends
   fx: Fx;
   resources: number[];     // accessible resource amounts by Res
 }
@@ -217,6 +219,19 @@ export interface SimState {
   climate: ClimateState;
   disasters: Disaster[];    // recent disasters (last ~50 years)
   epidemics: Epidemic[];
+  interventions: InterventionRecord[];
+}
+
+/** One act of the overseer, as recorded in the intervention history. */
+export interface InterventionRecord {
+  id: number;
+  year: number;
+  scope: 'civilisation' | 'region' | 'world';
+  kind: string;
+  description: string;
+  civs: number[];
+  province: number;
+  action: unknown;          // the exact request, so a history can be replayed or audited
 }
 
 export const emptyWorldSeries = (): WorldSeries => ({ year: [], pop: [], civs: [], urban: [], farming: [], gdp: [], tech: [], wars: [], tradeLinks: [], religions: [], temp: [], co2: [] });
@@ -251,6 +266,6 @@ export function baseState(settings: WorldSettings, world?: World): SimState {
     series: emptyWorldSeries(),
     relations: {}, wars: [], tradeLinks: [], battles: [],
     climate: { anomaly: 0, natural: 0, volcanic: 0, forced: 0, co2: 280, seaLevel: 0, phases: [w.seedNum % 628 / 100, (w.seedNum >>> 8) % 628 / 100, (w.seedNum >>> 16) % 628 / 100], overseer: 0 },
-    disasters: [], epidemics: [],
+    disasters: [], epidemics: [], interventions: [],
   };
 }
