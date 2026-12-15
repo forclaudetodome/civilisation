@@ -313,6 +313,7 @@ export class MapRenderer {
     // cities
     const showNames = zoom >= 7;
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    const nameBoxes: number[][] = []; // city names skip when they would overlap a more important one
     for (const c of s.cities) {
       const x = c.tile % w.W, y = Math.floor(c.tile / w.W);
       const [sx, sy] = toScreen(x + 0.5, y + 0.5);
@@ -327,7 +328,12 @@ export class MapRenderer {
       ctx.fill(); ctx.stroke();
       if (c.capital) { ctx.fillStyle = '#1b1712'; ctx.beginPath(); ctx.arc(sx, sy, r * 0.4, 0, Math.PI * 2); ctx.fill(); }
       if (showNames && (c.capital || zoom >= 11 || big)) {
-        ctx.font = `${c.capital ? 600 : 500} ${Math.round((c.capital ? 12 : 10.5) * dpr)}px Inter, system-ui, sans-serif`;
+        const fs = Math.round((c.capital ? 12 : 10.5) * dpr);
+        ctx.font = `${c.capital ? 600 : 500} ${fs}px Inter, system-ui, sans-serif`;
+        const tw = ctx.measureText(c.name).width + 4 * dpr, ty = sy + r + 2 * dpr;
+        const box = [sx - tw / 2, ty, sx + tw / 2, ty + fs * 1.15];
+        if (nameBoxes.some((b) => b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1])) continue;
+        nameBoxes.push(box);
         ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(15,12,8,0.75)';
         ctx.strokeText(c.name, sx, sy + r + 2 * dpr);
         ctx.fillStyle = '#f7f1e3';

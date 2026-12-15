@@ -132,3 +132,11 @@ export const techCost = (t: Tech) => 50 * Math.pow(2.03, t.era);
 
 export const TECH_CATEGORIES: TechCategory[] = ['Agriculture', 'Metallurgy', 'Construction', 'Mathematics', 'Writing', 'Medicine', 'Navigation',
   'Military', 'Energy', 'Manufacturing', 'Communications', 'Transportation', 'Computing'];
+
+/** Continuous technology level: current era plus the share of the next era's techs already known. */
+export function techLevel(techs: ArrayLike<number>, era: number): number {
+  if (era >= 11) return 11;
+  let k = 0;
+  for (let i = 0; i < TECH_COUNT; i++) if (TECHS[i].era === era + 1 && techs[i]) k++;
+  return era + k / Math.max(1, ERA_TECH_COUNT[era + 1]);
+}

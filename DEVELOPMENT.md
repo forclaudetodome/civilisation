@@ -6,8 +6,8 @@
 | --- | --- |
 | 1. Foundation: stack, design system, world generation, map, data structures, save/load | **Done** |
 | 2. Basic world simulation: populations, settlements, growth, food, migration, emerging civilisations | **Done** |
-| 3. Civilisation systems: government, economy, technology, religion & culture, satisfaction, stability | Next |
-| 4. International relations: trade, diplomacy, alliances, war, fragmentation, successor states | Planned |
+| 3. Civilisation systems: government, economy, technology, religion & culture, satisfaction, stability | **Done** |
+| 4. International relations: trade, diplomacy, alliances, war, fragmentation, successor states | Next |
 | 5. Advanced simulation: diffusion, climate change, disasters, environment, demography | Planned |
 | 6. God-mode interventions + intervention history | Planned |
 | 7. Visualisation & polish: all map layers, timeline, historical playback, statistics, comparison | Planned |
@@ -30,7 +30,10 @@ src/
     context.ts           per-step RNG + event emitter
     fx.ts                technology/institution effects consumed by systems
     names.ts, identity.ts procedural languages, names, flags, colours
-    systems/             demography, migration, society (agriculture/settlement/states), polity, culture, stats
+    techs.ts             technology tree (85 techs, 12 eras, 13 categories) + techLevel()
+    government.ts        properties of the 11 forms of government
+    systems/             demography, migration, society (agriculture/settlement/states), polity, culture,
+                         economy, technology, religion, politics, stats
     protocol.ts          worker message types
     worker.ts            worker entry: owns the SimState
   render/                map rendering (Canvas 2D)
@@ -50,18 +53,22 @@ Key decisions:
 - **Determinism.** Same seed + settings → same world. Simulation randomness will flow from an RNG stored in the state.
 
 ## Known issues
+- Saves from before Phase 3 (format 1) cannot be resumed; the app says so and the world can be regenerated from its seed.
+- Technology pacing varies widely between seeds; the agricultural share plateaus around 60% in early industrial states.
+- Some post-transition populations decline steadily (Modern scenario: −35% over 500 years on one seed).
+- Until Phase 4 there is no war or fragmentation, so civilisation counts only rise.
 
 - Terrain softens at the highest zoom levels (texture is ~14 px per tile on medium maps).
 - Very small islands may form single-tile regions.
 
 ## Testing
 
-- `npm test` runs determinism and bounds tests.
+- `npm test` runs determinism, bounds, emergence, per-scenario sanity and technology-progress tests.
 - `npm run sim -- <seed> <scenario> <years>` runs a headless simulation and prints a decade-by-decade summary.
-  10,000 years of an untouched medium world take about 3.5 s (≈0.35 ms per year).
+  With Phase 3 systems a medium world costs about 1.4–2 ms per simulated year (7,000 years ≈ 10 s).
 
 ## Next priorities
 
-Phase 3: technology tree and research, economy (sectors, capital, output), governments, religion,
-satisfaction and stability; the remaining starting scenarios (ancient → modern) depend on these.
-Without Phase 3, societies plateau after the Neolithic because nothing improves productivity yet.
+Phase 4: trade links (fill `tradeContacts`, which technology diffusion and resource access already read), diplomacy and
+opinions, alliances, wars with fronts, occupation, battles and peace deals, fragmentation and civil wars, successor
+states, vassals, colonisation and independence; Military and Trade map layers.

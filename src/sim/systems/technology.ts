@@ -97,7 +97,8 @@ export function grantTech(ctx: Ctx, civ: Civ, i: number, how: 'discovered' | 'ad
  *   RP = 0.4·(pop/10k)^0.55 · (0.3 + 0.9·nonAg) · (0.4 + edu/6) · (0.6 + 0.6·stability) · fx.research · (1 + 2·tech sector share)
  * Points are spread over the three most favoured available technologies. Preferences follow
  * circumstances (coastal → navigation, at war → military, hungry → agriculture, resources → industry),
- * and technologies already known by contacts are favoured and cheaper (diffusion).
+ * and technologies already known by contacts are favoured and cheaper (diffusion). Weights are scaled
+ * by (reference cost / cost)^0.7 so that civilisations pursue ideas within reach rather than stalling.
  * Missing resources make a technology four times as costly. Discovery happens when progress ≥ cost.
  */
 export function technologySystem(ctx: Ctx) {
@@ -122,6 +123,8 @@ export function technologySystem(ctx: Ctx) {
       if (t.era > civ.era + 1) cost *= Math.pow(3, t.era - civ.era - 1);
       let w = 1 + known * 2 + preference(s, civ, t);
       if (!resourceOk(civ, t)) w *= 0.3;
+      // researchers favour what is within reach: far more expensive ideas are pursued less
+      w *= Math.min(1.5, Math.pow((50 * Math.pow(2.03, civ.era + 1)) / cost, 0.7));
       cands.push({ i, w, cost });
     }
     if (!cands.length) continue;

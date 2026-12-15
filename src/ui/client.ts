@@ -1,5 +1,6 @@
 import type { FromWorker, ToWorker, ViewUpdate, Speed, Query, CivSummary } from '../sim/protocol';
-import type { SimEvent } from '../sim/state';
+import type { Religion, SimEvent } from '../sim/state';
+import { SAVE_FORMAT_VERSION } from '../config';
 import type { World, WorldSettings } from '../sim/types';
 import { Store } from './store';
 import { putSave, getSave, listSaves, type SaveMeta } from '../storage/db';
@@ -17,6 +18,7 @@ export interface AppState {
   year: number;
   layer: LayerId;
   climateMode: 'temperature' | 'rainfall';
+  cultureMode: 'culture' | 'religion';
   hoverTile: number;
   selectedProvince: number;
   theme: 'dark' | 'light';
@@ -28,6 +30,7 @@ export interface AppState {
   view: ViewUpdate | null;
   civs: CivSummary[];
   cultures: { id: number; name: string; color: string; parent: number }[];
+  religions: Religion[];
   cityNames: string[];
   recentEvents: SimEvent[];
   notifications: SimEvent[];
@@ -37,14 +40,19 @@ export interface AppState {
   focus: { x: number; y: number; zoom?: number; nonce: number } | null;
 }
 
+function checkVersion(state: any) {
+  if ((state?.version ?? 0) < SAVE_FORMAT_VERSION)
+    throw new Error(`This save was made by an older version of the simulation (format ${state?.version ?? 0}, current ${SAVE_FORMAT_VERSION}) and can't be resumed. Its world can be regenerated from seed "${state?.world?.settings?.seed}".`);
+}
+
 /** Bridge between the UI thread and the simulation worker. */
 export class SimClient {
   worker: Worker;
   store = new Store<AppState>({
     status: 'idle', progress: '', error: null, world: null, terrain: null, worldId: null, year: 0,
-    layer: 'political', climateMode: 'temperature', hoverTile: -1, selectedProvince: -1,
+    layer: 'political', climateMode: 'temperature', cultureMode: 'culture', hoverTile: -1, selectedProvince: -1,
     theme: (localStorage.getItem('civ:theme') as 'dark' | 'light') || 'dark', leftOpen: true, rightOpen: true, dialog: null, toast: null,
-    startYear: 0, view: null, civs: [], cultures: [], cityNames: [], recentEvents: [], notifications: [], speed: 0,
+    startYear: 0, view: null, civs: [], cultures: [], cityNames: [], religions: [], recentEvents: [], notifications: [], speed: 0,
     autoPause: localStorage.getItem('civ:autopause') === '1', selectedCiv: -1, focus: null,
   });
   private lastAutosave = Date.now();
@@ -71,7 +79,7 @@ export class SimClient {
       case 'ready':
         if (m.fresh) setTimeout(() => this.autosave(), 50);
         this.store.set({ status: 'ready', world: m.world, terrain: m.terrain, worldId: m.worldId, year: m.year, startYear: m.startYear, progress: '',
-          selectedProvince: -1, selectedCiv: -1, recentEvents: [], notifications: [], speed: 0, cityNames: [], cultures: [], layer: 'political' });
+          selectedProvince: -1, selectedCiv: -1, recentEvents: [], notifications: [], speed: 0, cityNames: [], cultures: [], religions: [], layer: 'political' });
         break;
       case 'view': {
         const v = m.view;
@@ -79,6 +87,7 @@ export class SimClient {
         const patch: Partial<AppState> = { view: v, year: v.year, civs: v.civs, speed: v.speed };
         if (v.cultures) patch.cultures = v.cultures;
         if (v.cityNames) patch.cityNames = v.cityNames;
+        if (v.religions) patch.religions = v.religions;
         if (v.events.length) {
           patch.recentEvents = [...v.events.slice().reverse(), ...st.recentEvents].slice(0, 300);
           const major = v.events.filter((e) => e.importance >= 3);
@@ -171,6 +180,7 @@ export class SimClient {
   async load(id: string) {
     const blob = await getSave(id);
     if (!blob) throw new Error('Save not found');
+    checkVersion(blob);
     this.store.set({ status: 'generating', progress: 'Loading world…' });
     this.currentSaveId = id;
     this.send({ type: 'load', state: blob });
@@ -187,6 +197,7 @@ export class SimClient {
     const text = await decompress(file);
     const state = decodeJSON<any>(text);
     if (!state?.world?.elevation) throw new Error('Not a CIVILISATION save file');
+    checkVersion(state);
     this.store.set({ status: 'generating', progress: 'Importing world…' });
     this.currentSaveId = null;
     this.send({ type: 'load', state });

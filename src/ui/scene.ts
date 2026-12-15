@@ -1,8 +1,9 @@
 import { emptyScene, type CityMarker, type MapLabel, type MapScene } from '../render/MapRenderer';
 import { climateOverlay, provinceOverlay } from '../render/overlays';
-import { hexToRgb, lerpRGB, SCALE_SEQ } from '../render/colors';
+import { hexToRgb, lerpRGB, SCALE_ECON, SCALE_SEQ, SCALE_TECH } from '../render/colors';
 import type { AppState } from './client';
 import { wrapDx } from '../sim/grid';
+import { techLevel } from '../sim/techs';
 
 let overlayVersion = 1;
 const cache = new Map<string, { key: string; overlay: Uint8ClampedArray | null; version: number }>();
@@ -15,6 +16,21 @@ function cached(slot: string, key: string, make: () => Uint8ClampedArray | null)
 }
 
 export const TILE_KM2 = 12000;
+
+/**
+ * Colour range for the economy layer: output per person, on a log scale between the 5th and 95th
+ * percentile of inhabited regions (at least a 4x span), so differences show in every era.
+ */
+export function econRange(pop: ArrayLike<number>, gdp: ArrayLike<number>): [number, number] {
+  const vals: number[] = [];
+  for (let p = 0; p < pop.length; p++) if (pop[p] > 0) vals.push(Math.max(50, gdp[p] / pop[p]));
+  if (!vals.length) return [100, 1000];
+  vals.sort((a, b) => a - b);
+  let lo = vals[Math.floor(vals.length * 0.05)], hi = vals[Math.floor(vals.length * 0.95)];
+  const mid = Math.sqrt(lo * hi);
+  if (hi / lo < 4) { lo = mid / 2; hi = mid * 2; }
+  return [lo, hi];
+}
 
 /** Build the map scene for the current layer from the latest simulation view. */
 export function buildScene(st: AppState, hoverTile: number): MapScene {
@@ -46,9 +62,30 @@ export function buildScene(st: AppState, hoverTile: number): MapScene {
         return lerpRGB(SCALE_SEQ, (Math.log10(d) + 2) / 5);
       }, 0.8));
       sc.overlay = c.overlay; sc.overlayVersion = c.version; sc.dimTerrain = 1;
-    } else if (layer === 'religion') {
+    } else if (layer === 'religion' && st.cultureMode === 'culture') {
       const cul = st.cultures.map((c) => hexToRgb(c.color));
       const c = cached('culture', `${v.year}:${st.worldId}`, () => provinceOverlay(w, (p) => (v.culture[p] >= 0 && v.pop[p] > 0 ? cul[v.culture[p]] : null), 0.7));
+      sc.overlay = c.overlay; sc.overlayVersion = c.version; sc.dimTerrain = 1;
+    } else if (layer === 'religion') {
+      const rel = st.religions.map((r) => hexToRgb(r.color));
+      const folk: [number, number, number] = [150, 140, 125];
+      const c = cached('faith', `${v.year}:${st.worldId}`, () => provinceOverlay(w, (p) => (v.pop[p] <= 0 ? null : v.religion[p] >= 0 ? rel[v.religion[p]] : folk), (p) => (v.religion[p] >= 0 ? 0.75 : 0.35)));
+      sc.overlay = c.overlay; sc.overlayVersion = c.version; sc.dimTerrain = 1;
+    } else if (layer === 'economy') {
+      const c = cached('economy', `${v.year}:${st.worldId}`, () => {
+        const [lo, hi] = econRange(v.pop, v.gdp);
+        const a = Math.log(lo), span = Math.log(hi) - a;
+        return provinceOverlay(w, (p) => (v.pop[p] <= 0 ? null : lerpRGB(SCALE_ECON, (Math.log(Math.max(1, v.gdp[p] / v.pop[p])) - a) / span)), 0.8);
+      });
+      sc.overlay = c.overlay; sc.overlayVersion = c.version; sc.dimTerrain = 1;
+    } else if (layer === 'technology') {
+      const lv = st.civs.map((c) => techLevel(c.techs, c.era));
+      const c = cached('technology', `${v.year}:${st.worldId}`, () => provinceOverlay(w, (p) => {
+        if (v.pop[p] <= 0) return null;
+        const o = v.owner[p];
+        const era = o >= 0 ? lv[o] : v.farming[p] > 0.5 ? 1 : 0;
+        return lerpRGB(SCALE_TECH, era / 11);
+      }, (p) => (v.owner[p] >= 0 ? 0.82 : 0.45)));
       sc.overlay = c.overlay; sc.overlayVersion = c.version; sc.dimTerrain = 1;
     }
     if (layer !== 'physical' && layer !== 'climate' && layer !== 'resources') sc.owners = v.owner;

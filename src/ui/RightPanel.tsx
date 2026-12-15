@@ -11,6 +11,11 @@ import { EventLine, selectEvent } from './EventsBar';
 import { TILE_KM2 } from './scene';
 import { lifeExpectancy } from '../sim/systems/demography';
 import { BASE_FX } from '../sim/fx';
+import { SECTORS } from '../sim/state';
+import { GOVS } from '../sim/government';
+import { TECHS, TECH_COUNT, techLevel } from '../sim/techs';
+import { ERAS } from '../sim/types';
+import { seriesColor } from './Chart';
 
 type CivDetail = Civ & { eventList: SimEvent[] };
 
@@ -61,6 +66,9 @@ function CivPanel({ id }: { id: number }) {
         <Stat label="Capital" value={cityNames[civ.capital] || '—'} />
         <Stat label="Culture" value={cultures[civ.culture]?.name ?? '—'} />
         <Stat label="Urban" value={fmtPct(civ.urban, 1)} />
+        <Stat label="Era" value={ERAS[civ.era]} />
+        <Stat label="GDP per person" value={fmtMoney(civ.gdpPC)} />
+        <Stat label="Stability" value={fmtPct(civ.stability)} tone={civ.stability < 0.3 ? 'bad' : civ.stability > 0.6 ? 'good' : 'neutral'} />
       </div>
       <Section title="Population history">
         {detail && <LineChart series={[{ name: 'Population', x: detail.series.year, y: detail.series.pop, color: civ.color }]} format={fmtBig} yMin={0} />}
@@ -68,6 +76,9 @@ function CivPanel({ id }: { id: number }) {
       <Section title="Territory history" defaultOpen={false}>
         {detail && <LineChart series={[{ name: 'Regions', x: detail.series.year, y: detail.series.territory, color: civ.color }]} yMin={0} />}
       </Section>
+      <EconomySection civ={civ} detail={detail} />
+      <PoliticsSection civ={civ} detail={detail} />
+      <TechnologySection civ={civ} detail={detail} />
       <Section title="History">
         {!detail && <div className="text-ink-3 text-[12px]">Loading…</div>}
         {detail && detail.eventList.length === 0 && <div className="text-ink-3 text-[12px]">No recorded events.</div>}
@@ -79,12 +90,132 @@ function CivPanel({ id }: { id: number }) {
   );
 }
 
+const fmtMoney = (n: number) => '$' + fmtBig(n);
+type Summary = Omit<Civ, 'series' | 'events'>;
+
+/** A single horizontal bar split into labelled shares (legend below; colour never carries identity alone). */
+function ShareBar({ parts }: { parts: { label: string; value: number }[] }) {
+  const total = parts.reduce((a, p) => a + p.value, 0) || 1;
+  const shown = parts.map((p, i) => ({ ...p, i, share: p.value / total }));
+  return (
+    <div>
+      <div className="flex h-3 rounded overflow-hidden gap-[2px]">
+        {shown.filter((p) => p.share > 0.004).map((p) => (
+          <div key={p.label} title={`${p.label}: ${fmtPct(p.share, 1)}`} style={{ width: `${p.share * 100}%`, background: seriesColor(p.i) }} />
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 mt-1.5">
+        {shown.map((p) => (
+          <div key={p.label} className="flex items-center gap-1.5 text-[11.5px]">
+            <span className="w-2 h-2 rounded-sm shrink-0" style={{ background: seriesColor(p.i) }} />
+            <span className="flex-1 truncate text-ink-2">{p.label}</span><span className="tnum">{fmtPct(p.share)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function EconomySection({ civ, detail }: { civ: Summary; detail: CivDetail | null }) {
+  return (
+    <Section title="Economy">
+      <Row label="GDP" value={fmtMoney(civ.gdp)} />
+      <Row label="Growth" value={`${civ.gdpGrowth >= 0 ? '+' : ''}${(civ.gdpGrowth * 100).toFixed(1)}% / yr`} />
+      <Row label="Workers in farming" value={fmtPct(civ.agShare)} />
+      {civ.era >= 6 && <Row label="Unemployment" value={fmtPct(civ.unemployment, 1)} />}
+      <Row label="State revenue" value={fmtMoney(civ.revenue) + ' / yr'} hint="Taxes actually collected after collection losses" />
+      <Row label="Treasury" value={fmtMoney(civ.treasury)} />
+      <Row label="Living standards" value={fmtPct(civ.livingStd)} hint="Index of consumption per head, food security and health" />
+      <Row label="Inequality" value={civ.inequality.toFixed(2)} hint="Gini-like index, 0 = equal" />
+      <div className="label mt-3 mb-1.5">Output by sector</div>
+      <ShareBar parts={SECTORS.map((n, i) => ({ label: n, value: civ.sectors[i] ?? 0 }))} />
+      {detail && detail.series.gdp.length > 1 && <>
+        <div className="label mt-3 mb-1">GDP</div>
+        <LineChart series={[{ name: 'GDP', x: detail.series.year, y: detail.series.gdp, color: civ.color }]} format={(v) => fmtMoney(v)} yMin={0} />
+      </>}
+    </Section>
+  );
+}
+
+function PoliticsSection({ civ, detail }: { civ: Summary; detail: CivDetail | null }) {
+  const religions = useStore(client.store, (s) => s.religions);
+  const year = useStore(client.store, (s) => s.year);
+  const sp = civ.policy.spend;
+  return (
+    <Section title="Politics & society">
+      <Row label="Government" value={GOVS[civ.government].label} />
+      <Row label="In power since" value={`${fmtYear(civ.govSince)} (${fmtInt(year - civ.govSince)} yrs)`} />
+      <Row label="Stability" value={fmtPct(civ.stability)} hint="Below about 20% revolutions and coups become likely" />
+      <Row label="Public satisfaction" value={fmtPct(civ.satisfaction)} />
+      <Row label="Legitimacy" value={fmtPct(civ.legitimacy)} />
+      <Row label="State religion" value={civ.religion >= 0 ? religions[civ.religion]?.name ?? '—' : 'Folk traditions'} />
+      <Row label="Minorities" value={fmtPct(civ.diversity)} hint="Share of people not of the ruling culture" />
+      <Row label="Schooling" value={`${civ.education.toFixed(1)} yrs`} />
+      <Row label="Life expectancy" value={`${Math.round(lifeExpectancy(civ.fx.health))} yrs`} />
+      <Row label="Tax rate" value={fmtPct(civ.policy.tax, 1)} />
+      <div className="label mt-3 mb-1.5">State budget</div>
+      <ShareBar parts={[
+        { label: 'Military', value: sp.military }, { label: 'Education', value: sp.education }, { label: 'Health', value: sp.health },
+        { label: 'Infrastructure', value: sp.infrastructure }, { label: 'Administration', value: sp.administration }, { label: 'Welfare', value: sp.welfare },
+      ]} />
+      {detail && detail.series.stability.length > 1 && <>
+        <div className="label mt-3 mb-1">Stability</div>
+        <LineChart series={[{ name: 'Stability', x: detail.series.year, y: detail.series.stability.map((v) => v * 100), color: civ.color }]} format={(v) => `${Math.round(v)}%`} yMin={0} />
+      </>}
+      {detail && detail.govHistory.length > 1 && <>
+        <div className="label mt-3 mb-1">Governments</div>
+        {detail.govHistory.slice().reverse().map((g) => <Row key={g.year + g.gov} label={fmtYear(g.year)} value={GOVS[g.gov].label} />)}
+      </>}
+    </Section>
+  );
+}
+
+function TechnologySection({ civ, detail }: { civ: Summary; detail: CivDetail | null }) {
+  const known = civ.techs.reduce((a, b) => a + b, 0);
+  const level = techLevel(civ.techs, civ.era);
+  return (
+    <Section title="Technology">
+      <Row label="Era" value={ERAS[civ.era]} />
+      <Row label="Progress to next era" value={civ.era >= 11 ? '—' : fmtPct(level - civ.era)} hint="An era is reached when 40% of its technologies are known" />
+      <Row label="Technologies known" value={`${known} / ${TECH_COUNT}`} />
+      <Row label="Researching" value={civ.focus || '—'} />
+      <Row label="Research output" value={`${civ.researchRate.toFixed(1)} / yr`} />
+      <div className="label mt-3 mb-1.5">Tree by era</div>
+      <div className="space-y-1">
+        {ERAS.map((era, e) => {
+          const ts = TECHS.map((t, i) => ({ t, i })).filter(({ t }) => t.era === e);
+          if (!ts.length) return null;
+          return (
+            <div key={era} className="flex items-center gap-2">
+              <span className="w-[86px] shrink-0 text-[11px] text-ink-3 truncate">{era}</span>
+              <div className="flex flex-wrap gap-[3px]">
+                {ts.map(({ t, i }) => {
+                  const k = civ.techs[i] === 1, prog = !k && civ.research[i] > 0;
+                  return <span key={t.id} title={`${t.name} (${t.cat})${k ? ' · known' : prog ? ' · in progress' : ''}${civ.banned[i] ? ' · suppressed' : ''}\n${t.desc}`}
+                    className="w-[11px] h-[11px] rounded-[3px] border"
+                    style={{ background: k ? civ.color : 'transparent', borderColor: k ? civ.color : prog ? 'var(--c-ink-2)' : 'var(--c-line)' }} />;
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="text-[11px] text-ink-3 mt-1.5">Filled = known, outlined = in progress. Hover a square for details.</div>
+      {detail && detail.series.tech.length > 1 && <>
+        <div className="label mt-3 mb-1">Technology level (era)</div>
+        <LineChart series={[{ name: 'Tech', x: detail.series.year, y: detail.series.tech, color: civ.color }]} format={(v) => v.toFixed(1)} yMin={0} />
+      </>}
+    </Section>
+  );
+}
+
 function RegionPanel({ p, compact }: { p: number; compact: boolean }) {
   const world = useStore(client.store, (s) => s.world)!;
   const view = useStore(client.store, (s) => s.view);
   const cityNames = useStore(client.store, (s) => s.cityNames);
   const cultures = useStore(client.store, (s) => s.cultures);
   const civs = useStore(client.store, (s) => s.civs);
+  const religions = useStore(client.store, (s) => s.religions);
   const g = world.provinces[p];
   if (!g) return null;
   const biomes = new Map<number, number>();
@@ -110,10 +241,12 @@ function RegionPanel({ p, compact }: { p: number; compact: boolean }) {
           <Row label="Population" value={fmtInt(pop)} />
           <Row label="Density" value={`${(pop / (g.tileCount * TILE_KM2)).toFixed(2)} / km²`} />
           <Row label="Culture" value={view.culture[p] >= 0 ? cultures[view.culture[p]]?.name : '—'} />
+          <Row label="Religion" value={view.religion[p] >= 0 ? religions[view.religion[p]]?.name : 'Folk traditions'} />
+          <Row label="Output per person" value={'$' + fmtBig(view.gdp[p] / pop)} />
           <Row label="Way of life" value={`${fmtPct(farming)} farming`} />
           <Row label="Urban" value={fmtPct(view.urban[p], 1)} />
           <Row label="Food supply" value={fmtPct(view.foodPC[p])} hint="Food produced or received per person relative to need" />
-          <Row label="Life expectancy" value={`${Math.round(lifeExpectancy(BASE_FX.health))} yrs`} />
+          <Row label="Life expectancy" value={`${Math.round(lifeExpectancy(owner >= 0 && civs[owner] ? civs[owner].fx.health : BASE_FX.health))} yrs`} />
         </Section>
       )}
       <Section title="Geography" defaultOpen={!compact}>

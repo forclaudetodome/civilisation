@@ -1,4 +1,5 @@
 import type { WorldSettings, ScenarioId } from './types';
+import { ERAS } from './types';
 import { baseState, type SimState } from './state';
 import { Ctx } from './context';
 import { forageCapacity } from './systems/demography';
@@ -112,6 +113,10 @@ export function createScenario(settings: WorldSettings): SimState {
   statsSystem(ctx, true);
   snapshotOwners(ctx);
   ctx.emit('civ', 2, 'The simulation begins', `${info.name}: ${info.blurb}`);
+  for (const c of s.civs) if (c.alive) {
+    const cap = s.cityNames[c.capital];
+    ctx.emit('civ', 1, `${c.name} at the start of the record`, `${c.name} is a ${GOVS[c.government].label.toLowerCase()} of ${Math.round(c.pop).toLocaleString('en-GB')} people${cap ? ` ruled from ${cap}` : ''}, in the ${ERAS[c.era]}.`, [c.id], c.capital);
+  }
   ctx.finish();
   return s;
 }
@@ -209,9 +214,10 @@ function seedCivilisations(ctx: Ctx, settings: WorldSettings, era: number) {
   for (const c of civs) c.culture = pr.culture[c.capital];
   // organised religions
   if (era >= 3) {
-    const k = Math.max(2, Math.round(n / 3));
+    const k = Math.min(civs.length, Math.max(3, Math.round(n * (era >= 5 ? 0.5 : 0.35))));
+    const homes = rng.shuffle(civs.slice());
     for (let i = 0; i < k; i++) {
-      const home = civs[rng.int(0, civs.length)];
+      const home = homes[i];
       const lang = s.cultures[home.culture].language;
       const X = placeName(lang, rng).root;
       const r: Religion = {
@@ -223,6 +229,7 @@ function seedCivilisations(ctx: Ctx, settings: WorldSettings, era: number) {
       // spread to the nearest states
       const near = civs.slice().sort((a, b) => dist2(geo[a.capital].cx, geo[a.capital].cy, geo[home.capital].cx, geo[home.capital].cy, s.world.W)
         - dist2(geo[b.capital].cx, geo[b.capital].cy, geo[home.capital].cx, geo[home.capital].cy, s.world.W)).slice(0, Math.max(1, Math.round(n / k)));
+      home.religion = r.id;
       for (const c of near) if (c.religion < 0 || rng.chance(0.3)) c.religion = r.id;
     }
     for (let p = 0; p < geo.length; p++) { const o = pr.owner[p]; if (o >= 0 && rng.chance(0.9)) pr.religion[p] = s.civs[o].religion; }

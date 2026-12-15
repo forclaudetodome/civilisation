@@ -10,6 +10,7 @@ let speed: Speed = 0;
 let advanceLeft = 0;
 let pending: SimEvent[] = [];
 let lastCultureCount = -1;
+let lastReligionCount = -1;
 let lastNamesKey = '';
 let yearAcc = 0;
 let lastTick = 0;
@@ -23,7 +24,7 @@ function sendReady(fresh: boolean) {
   if (!state) return;
   const terrain = renderTerrain(state.world);
   post({ type: 'ready', world: state.world, terrain, worldId: state.worldId, year: state.year, startYear: state.startYear, fresh }, [terrain.data.buffer]);
-  lastCultureCount = -1; lastNamesKey = ''; pending = [];
+  lastCultureCount = -1; lastReligionCount = -1; lastNamesKey = ''; pending = [];
   postView();
 }
 
@@ -35,6 +36,7 @@ function postView() {
     owner: pr.owner.slice(),
     pop: Float32Array.from(pr.pop),
     farming: pr.farming.slice(), urban: pr.urban.slice(), culture: pr.culture.slice(), foodPC: pr.foodPC.slice(),
+    religion: pr.religion.slice(), gdp: pr.gdp.slice(),
     civs: s.civs.map(({ series: _s, events: _e, ...rest }) => rest),
     events: pending,
     speed,
@@ -45,11 +47,15 @@ function postView() {
     lastCultureCount = s.cultures.length;
     view.cultures = s.cultures.map((c) => ({ id: c.id, name: c.name, color: c.color, parent: c.parent }));
   }
+  if (s.religions.length !== lastReligionCount) {
+    lastReligionCount = s.religions.length;
+    view.religions = s.religions.map((r) => ({ ...r }));
+  }
   const key = s.cityNames.filter(Boolean).length + ':' + s.year;
   if (key.split(':')[0] !== lastNamesKey.split(':')[0]) { view.cityNames = s.cityNames.slice(); }
   lastNamesKey = key;
   pending = [];
-  post({ type: 'view', view }, [view.owner.buffer, view.pop.buffer, view.farming.buffer, view.urban.buffer, view.culture.buffer, view.foodPC.buffer]);
+  post({ type: 'view', view }, [view.owner.buffer, view.pop.buffer, view.farming.buffer, view.urban.buffer, view.culture.buffer, view.foodPC.buffer, view.religion.buffer, view.gdp.buffer]);
   lastPost = performance.now();
   dirty = false;
 }

@@ -57,7 +57,7 @@ export function SavesDialog({ onClose }: { onClose: () => void }) {
                 <div className="text-[11px] text-ink-3 truncate">{s.worldName} · seed <span className="font-mono">{s.seed}</span> · {fmtYear(s.year)}{s.population ? ` · ${fmtBig(s.population)} people · ${s.civCount} civilisations` : ''}</div>
               </div>
               <div className="text-[11px] text-ink-3 tnum">{new Date(s.updatedAt).toLocaleString()}</div>
-              <button className="btn" onClick={async () => { await client.load(s.id); client.currentName = s.name; onClose(); }}>Load</button>
+              <button className="btn" onClick={async () => { try { await client.load(s.id); client.currentName = s.name; onClose(); } catch (e) { client.store.set({ error: e instanceof Error ? e.message : String(e) }); onClose(); } }}>Load</button>
               <button className="btn btn-ghost text-danger" onClick={async () => { if (confirmDelete(s.name)) { await deleteSave(s.id); refresh(); } }}>Delete</button>
             </div>
           ))}

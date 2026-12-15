@@ -4,14 +4,18 @@ import { useStore } from './store';
 import { Section, Row, Segmented, fmtBig, fmtPct } from './components';
 import { Flag } from './Flag';
 import { RES_INFO } from '../render/palette';
-import { lerpRGB, rgbStr, SCALE_SEQ, SCALE_TEMP, SCALE_RAIN } from '../render/colors';
+import { lerpRGB, rgbStr, SCALE_SEQ, SCALE_TEMP, SCALE_RAIN, SCALE_ECON, SCALE_TECH } from '../render/colors';
+import { ERAS } from '../sim/types';
+import { econRange } from './scene';
 
 export const LAYERS: { id: LayerId; label: string; needsSim: boolean }[] = [
   { id: 'political', label: 'Political', needsSim: true },
   { id: 'physical', label: 'Physical', needsSim: false },
   { id: 'population', label: 'Population density', needsSim: true },
   { id: 'resources', label: 'Resources', needsSim: false },
-  { id: 'religion', label: 'Culture', needsSim: true },
+  { id: 'economy', label: 'Economy', needsSim: true },
+  { id: 'technology', label: 'Technology', needsSim: true },
+  { id: 'religion', label: 'Religion & culture', needsSim: true },
   { id: 'climate', label: 'Climate', needsSim: false },
 ];
 
@@ -31,15 +35,24 @@ export function LeftPanel() {
   const civs = useStore(client.store, (s) => s.civs);
   const layer = useStore(client.store, (s) => s.layer);
   const climateMode = useStore(client.store, (s) => s.climateMode);
+  const cultureMode = useStore(client.store, (s) => s.cultureMode);
+  const religions = useStore(client.store, (s) => s.religions);
+  const cultures = useStore(client.store, (s) => s.cultures);
   const selectedCiv = useStore(client.store, (s) => s.selectedCiv);
   const [q, setQ] = useState('');
   const [showDead, setShowDead] = useState(false);
 
   const totals = useMemo(() => {
     if (!view) return null;
-    let pop = 0, urban = 0, farm = 0, inhabited = 0;
-    for (let p = 0; p < view.pop.length; p++) { pop += view.pop[p]; urban += view.pop[p] * view.urban[p]; farm += view.pop[p] * view.farming[p]; if (view.pop[p] > 0) inhabited++; }
-    return { pop, urban: pop ? urban / pop : 0, farm: pop ? farm / pop : 0, inhabited };
+    let pop = 0, urban = 0, farm = 0, inhabited = 0, gdp = 0;
+    const faith = new Map<number, number>(), cult = new Map<number, number>();
+    for (let p = 0; p < view.pop.length; p++) {
+      const n = view.pop[p];
+      pop += n; urban += n * view.urban[p]; farm += n * view.farming[p]; gdp += view.gdp[p]; if (n > 0) inhabited++;
+      if (n > 0) { faith.set(view.religion[p], (faith.get(view.religion[p]) ?? 0) + n); cult.set(view.culture[p], (cult.get(view.culture[p]) ?? 0) + n); }
+    }
+    const top = (m: Map<number, number>) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([id, n]) => ({ id, share: pop ? n / pop : 0 }));
+    return { pop, urban: pop ? urban / pop : 0, farm: pop ? farm / pop : 0, inhabited, gdp, faiths: top(faith), cults: top(cult), faithCount: [...faith.keys()].filter((k) => k >= 0).length };
   }, [view]);
 
   const list = useMemo(() => civs.filter((c) => (showDead || c.alive) && c.name.toLowerCase().includes(q.toLowerCase()))
@@ -53,8 +66,10 @@ export function LeftPanel() {
           {totals && <>
             <Row label="Population" value={fmtBig(totals.pop)} />
             <Row label="Civilisations" value={alive} />
-            <Row label="Living by farming" value={fmtPct(totals.farm)} />
+            <Row label="Farming (vs foraging)" value={fmtPct(totals.farm)} />
             <Row label="Urban" value={fmtPct(totals.urban, 1)} />
+            <Row label="World output" value={'$' + fmtBig(totals.gdp)} />
+            <Row label="Living religions" value={totals.faithCount} />
             <Row label="Inhabited regions" value={`${totals.inhabited} / ${world.provinces.length}`} />
           </>}
           <Row label="Seed" value={<span className="font-mono text-[11px]">{world.settings.seed}</span>} />
@@ -70,6 +85,28 @@ export function LeftPanel() {
             <div className="mt-2">
               <Segmented value={climateMode} onChange={(v) => client.store.set({ climateMode: v })} options={[{ id: 'temperature', label: 'Temperature' }, { id: 'rainfall', label: 'Rainfall' }]} />
               {climateMode === 'temperature' ? <Legend stops={SCALE_TEMP} left="−25 °C" right="32 °C" /> : <Legend stops={SCALE_RAIN} left="Arid" right="3,000 mm" />}
+            </div>
+          )}
+          {layer === 'economy' && view && (() => { const [lo, hi] = econRange(view.pop, view.gdp); return <>
+            <Legend stops={SCALE_ECON} left={`$${fmtBig(lo)} / person`} right={`$${fmtBig(hi)}`} />
+            <div className="text-[11px] text-ink-3 mt-1">Output per person. The range adapts to the current world (5th to 95th percentile).</div>
+          </>; })()}
+          {layer === 'technology' && <Legend stops={SCALE_TECH} left={ERAS[0]} right={ERAS[11]} />}
+          {layer === 'religion' && (
+            <div className="mt-2">
+              <Segmented value={cultureMode} onChange={(v) => client.store.set({ cultureMode: v })} options={[{ id: 'culture', label: 'Culture' }, { id: 'religion', label: 'Religion' }]} />
+              <div className="mt-2 space-y-0.5">
+                {(cultureMode === 'religion' ? totals?.faiths : totals?.cults)?.map(({ id, share }) => {
+                  const item = cultureMode === 'religion' ? (id >= 0 ? religions[id] : null) : cultures[id];
+                  const name = item ? item.name : cultureMode === 'religion' ? 'Folk traditions' : 'Unknown';
+                  return (
+                    <div key={id} className="flex items-center gap-1.5 text-[11.5px]">
+                      <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: item ? item.color : 'rgb(150,140,125)' }} />
+                      <span className="truncate flex-1">{name}</span><span className="tnum text-ink-3">{fmtPct(share)}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
           {layer === 'population' && <Legend stops={SCALE_SEQ} left="0.01 / km²" right="1,000 / km²" />}
