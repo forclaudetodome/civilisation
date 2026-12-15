@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { fmtYear } from './components';
 
 /** Validated categorical palette (fixed order, never cycled): light / dark. */
@@ -12,12 +12,22 @@ export interface Series { name: string; x: number[]; y: number[]; color?: string
  * Minimal SVG line chart: one y-axis, recessive grid, 2px lines, crosshair + tooltip on hover,
  * direct end labels when there are few series.
  */
-export function LineChart({ series, height = 140, format = (v) => String(Math.round(v)), yMin, logScale = false }: {
-  series: Series[]; height?: number; format?: (v: number) => string; yMin?: number; logScale?: boolean;
+export function LineChart({ series, height = 140, width = 300, format = (v) => String(Math.round(v)), yMin, logScale = false, endLabels = true, responsive = false }: {
+  series: Series[]; height?: number; width?: number; responsive?: boolean; format?: (v: number) => string; yMin?: number; logScale?: boolean; endLabels?: boolean;
 }) {
   const ref = useRef<SVGSVGElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const [hx, setHx] = useState<number | null>(null);
-  const W = 300, H = height, padL = 40, padR = series.length > 1 && series.length <= 4 ? 64 : 10, padT = 8, padB = 18;
+  // responsive charts use their real pixel width, so text stays at its intended size
+  const [cw, setCw] = useState(width);
+  useEffect(() => {
+    if (!responsive || !box.current) return;
+    const el = box.current;
+    const ro = new ResizeObserver(() => setCw(Math.max(200, el.clientWidth)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [responsive]);
+  const W = responsive ? cw : width, H = height, padL = 40, padR = endLabels && series.length > 1 && series.length <= 4 ? 64 : 10, padT = 8, padB = 18;
   const dims = useMemo(() => {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const s of series) for (let i = 0; i < s.x.length; i++) {
@@ -31,7 +41,7 @@ export function LineChart({ series, height = 140, format = (v) => String(Math.ro
     if (x1 === x0) x1 = x0 + 1;
     return { x0, x1, y0, y1 };
   }, [series, yMin, logScale]);
-  if (!dims) return <div className="text-ink-3 text-[12px] py-4 text-center">Not enough history yet.</div>;
+  if (!dims) return <div ref={box} className="text-ink-3 text-[12px] py-4 text-center">Not enough history yet.</div>;
   const sx = (x: number) => padL + ((x - dims.x0) / (dims.x1 - dims.x0)) * (W - padL - padR);
   const tv = (v: number) => (logScale ? Math.log10(Math.max(1, v)) : v);
   const sy = (v: number) => padT + (1 - (tv(v) - dims.y0) / (dims.y1 - dims.y0)) * (H - padT - padB);
@@ -48,7 +58,7 @@ export function LineChart({ series, height = 140, format = (v) => String(Math.ro
   };
   const colorOf = (s: Series, i: number) => s.color ?? seriesColor(i);
   return (
-    <div className="relative">
+    <div ref={box} className="relative">
       <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="w-full" onMouseMove={onMove} onMouseLeave={() => setHx(null)}>
         {ticks.map((t, i) => (
           <g key={i}>
@@ -62,7 +72,7 @@ export function LineChart({ series, height = 140, format = (v) => String(Math.ro
           <polyline key={si} fill="none" stroke={colorOf(s, si)} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round"
             points={s.x.map((x, i) => `${sx(x).toFixed(1)},${sy(s.y[i]).toFixed(1)}`).join(' ')} />
         ))}
-        {series.length > 1 && series.length <= 4 && series.map((s, si) => s.x.length > 0 && (
+        {endLabels && series.length > 1 && series.length <= 4 && series.map((s, si) => s.x.length > 0 && (
           <text key={'l' + si} x={sx(s.x[s.x.length - 1]) + 4} y={sy(s.y[s.y.length - 1]) + 3} fontSize={9} fill="var(--c-ink-2)">{s.name.slice(0, 11)}</text>
         ))}
         {hx !== null && (

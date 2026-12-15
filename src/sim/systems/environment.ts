@@ -1,3 +1,4 @@
+import { plural } from '../text';
 import type { Ctx } from '../context';
 import type { DisasterKind, SimState } from '../state';
 import { word } from '../names';
@@ -204,7 +205,7 @@ export function epidemicSystem(ctx: Ctx) {
     if (!any) {
       e.end = s.year;
       if (e.deaths > 1e4) ctx.emit('disaster', e.deaths > 1e6 ? 3 : 2, `${e.name} subsides`,
-        `After ${Math.max(1, s.year - e.start)} years and ${e.regions} regions, about ${Math.round(e.deaths).toLocaleString('en-GB')} people have died.`, [], e.origin);
+        `After ${plural(Math.max(1, s.year - e.start), 'year')} and ${plural(e.regions, 'region')}, about ${Math.round(e.deaths).toLocaleString('en-GB')} people have died.`, [], e.origin);
     }
   }
 }

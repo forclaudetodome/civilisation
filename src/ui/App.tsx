@@ -1,4 +1,6 @@
 import { Overseer } from './Overseer';
+import { Timeline } from './Timeline';
+import { Statistics } from './Statistics';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { client } from './client';
 import { useStore } from './store';
@@ -8,7 +10,7 @@ import { SavesDialog } from './SavesDialog';
 import { TopBar } from './TopBar';
 import { LeftPanel } from './LeftPanel';
 import { RightPanel } from './RightPanel';
-import { EventsBar, Notifications } from './EventsBar';
+import { Notifications } from './EventsBar';
 import { buildScene } from './scene';
 import { fmtInt } from './components';
 import { BIOME_NAMES, RES_INFO } from '../render/palette';
@@ -26,6 +28,8 @@ export function App() {
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || client.store.get().dialog) return;
       if (e.code === 'KeyO' && client.store.get().view) client.store.set((s) => ({ overseerOpen: !s.overseerOpen }));
+      if (e.code === 'KeyS' && !e.ctrlKey && !e.metaKey && client.store.get().view) client.store.set((s) => ({ statsOpen: !s.statsOpen }));
+      if (e.code === 'Escape' && client.store.get().playback) client.endPlayback();
       if (e.code === 'Space') { e.preventDefault(); const sp = client.store.get().speed; client.setSpeed(sp > 0 ? 0 : 1); }
     };
     window.addEventListener('keydown', onKey);
@@ -38,7 +42,7 @@ export function App() {
     return () => clearTimeout(t);
   }, [st.notifications]);
 
-  const scene = useMemo(() => buildScene(st, hover.tile), [st.world, st.view, st.layer, st.climateMode, st.cultureMode, st.religions, st.wars, st.tradeLinks, st.epidemics, st.selectedProvince, st.selectedCiv, st.civs, st.cityNames, st.cultures, st.geoVersion, hover.tile]);
+  const scene = useMemo(() => buildScene(st, hover.tile), [st.world, st.view, st.layer, st.climateMode, st.cultureMode, st.religions, st.wars, st.tradeLinks, st.epidemics, st.selectedProvince, st.selectedCiv, st.civs, st.cityNames, st.cultures, st.geoVersion, st.playback, hover.tile]);
 
   const onHover = useCallback((tile: number, x: number, y: number) => setHover({ tile, x, y }), []);
   const onClick = useCallback((tile: number) => {
@@ -46,7 +50,7 @@ export function App() {
     const w = s.world;
     if (!w || tile < 0) return;
     const p = w.provinceOf[tile];
-    const owner = p >= 0 && s.view ? s.view.owner[p] : -1;
+    const owner = p < 0 ? -1 : s.playback ? s.playback.owner[p] : s.view ? s.view.owner[p] : -1;
     client.store.set({ selectedProvince: p, selectedCiv: owner, rightOpen: true });
   }, []);
 
@@ -60,7 +64,8 @@ export function App() {
         {st.world && st.overseerOpen && <Overseer />}
         <Toast />
         {st.world && <PanelToggle />}
-        {st.world && st.view && <EventsBar />}
+        {st.world && st.view && <Timeline />}
+        {st.world && st.view && st.statsOpen && <Statistics />}
         <Notifications />
         {hover.tile >= 0 && st.world && <Tooltip tile={hover.tile} x={hover.x} y={hover.y} />}
         {st.status === 'generating' && (
@@ -115,13 +120,14 @@ function Tooltip({ tile, x, y }: { tile: number; x: number; y: number }) {
   const water = world.elevation[tile] < 0 || b === Biome.Lake;
   const res = world.resource[tile];
   const p = world.provinceOf[tile];
-  const owner = p >= 0 && view ? view.owner[p] : -1;
+  const playback = useStore(client.store, (s) => s.playback);
+  const owner = p < 0 ? -1 : playback ? playback.owner[p] : view ? view.owner[p] : -1;
   return (
     <div className="pointer-events-none absolute z-30 panel rounded-md px-2.5 py-1.5 text-[11.5px] shadow-lg max-w-[260px]" style={{ left: x + 14, top: y + 14 }}>
       {owner >= 0 && civs[owner] && <div className="font-semibold" style={{ color: civs[owner].color }}>{civs[owner].name}</div>}
       {p >= 0 && names[p] && <div className="font-medium">{names[p]}</div>}
       <div className={owner >= 0 || (p >= 0 && names[p]) ? 'text-ink-2' : 'font-semibold'}>{BIOME_NAMES[b]}</div>
-      {p >= 0 && view && view.pop[p] > 0 && <div className="text-ink-2 tnum">{fmtInt(view.pop[p])} people</div>}
+      {p >= 0 && view && !playback && view.pop[p] > 0 && <div className="text-ink-2 tnum">{fmtInt(view.pop[p])} people</div>}
       {!water && <div className="text-ink-3 tnum">{fmtInt(world.elevation[tile] * 5000)} m · {world.temperature[tile].toFixed(0)} °C · {fmtInt(world.rainfall[tile])} mm{world.flow[tile] > RIVER_THRESHOLD ? ' · river' : ''}</div>}
       {res > 0 && <div style={{ color: RES_INFO[res].color }}>{RES_INFO[res].name}</div>}
     </div>

@@ -65,6 +65,11 @@ IndexedDB and can be exported to / imported from files.
   government, unrest, population, treasury, policy, war and peace, alliances, vassals, splits and mergers, religion),
   regions (disasters, soils, deposits, settlers, independence) and the whole world (climate, fertility, mineral
   reserves, research). Every act is recorded in an intervention history that is saved with the world. Press O.
+- **History** (Phase 7): a timeline along the bottom marks major events from the start of the record; drag along it,
+  click an event or type a year to see the borders as they were, or play the whole history of borders forward. The
+  full event history can be filtered by category, importance and text. A world statistics page (S) charts population,
+  output, technology, urbanisation, wars, trade, religion and climate over time, and compares up to eight
+  civilisations side by side, with a sortable table of every state, fallen ones included.
 - **Interface**: time controls with auto-pause on major events, civilisation list with search, civilisation panel
   (economy, sectors, budget, politics, technology tree, history charts) and region panel, recent-events feed and
   notifications, wars list, foreign relations panel, and all ten map layers (Political, Physical, Population, Resources,

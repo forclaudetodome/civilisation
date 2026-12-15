@@ -6,6 +6,7 @@ import type { ScenarioId } from '../src/sim/types';
 import { Ctx } from '../src/sim/context';
 import { applyIntervention, type Intervention } from '../src/sim/interventions';
 import { TECHS } from '../src/sim/techs';
+import { parseYear, plural } from '../src/sim/text';
 
 const run = (seed: string, scenario: ScenarioId, years: number) => {
   const s = createScenario({ ...DEFAULT_SETTINGS, size: 'small', seed, scenario });
@@ -111,5 +112,25 @@ describe('overseer interventions', () => {
     expect(s.climate.overseer).toBeCloseTo(before + 2);
     for (let y = 0; y < 30; y++) stepYear(s);
     for (let p = 0; p < s.prov.pop.length; p++) expect(Number.isFinite(s.prov.pop[p])).toBe(true);
+  });
+});
+
+describe('history and timeline', () => {
+  it('keeps a border snapshot every decade for map playback', () => {
+    const s = run('snap-test', 'ancient', 100);
+    const years = s.ownerSnapshots.map((x) => x.year);
+    expect(years.length).toBeGreaterThanOrEqual(10);
+    for (let i = 1; i < years.length; i++) expect(years[i] - years[i - 1]).toBeLessThanOrEqual(10);
+    expect(s.ownerSnapshots[0].owner.length).toBe(s.prov.owner.length);
+  });
+  it('parses years typed into the timeline', () => {
+    expect(parseYear('1200')).toBe(1200);
+    expect(parseYear('500 BCE')).toBe(-500);
+    expect(parseYear('-3,000')).toBe(-3000);
+    expect(parseYear('44 bc')).toBe(-44);
+    expect(parseYear('1066 AD')).toBe(1066);
+    expect(parseYear('soon')).toBeNull();
+    expect(plural(1, 'year')).toBe('1 year');
+    expect(plural(3, 'battle')).toBe('3 battles');
   });
 });

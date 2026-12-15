@@ -53,7 +53,8 @@ export type Query =
   | { kind: 'civ'; id: number }
   | { kind: 'events' }
   | { kind: 'series' }
-  | { kind: 'snapshot'; year: number };
+  | { kind: 'snapshot'; year: number }
+  | { kind: 'civSeries'; ids: number[] };
 
 export type FromWorker =
   | { type: 'ready'; world: World; terrain: { data: Uint8ClampedArray; width: number; height: number }; worldId: string; year: number; startYear: number; fresh: boolean }
@@ -72,3 +73,5 @@ export interface InterveneResult { ok: boolean; message: string; geo?: GeoPatch 
 
 export type CivDetail = Civ & { eventList: SimEvent[]; relations: { other: number; rel: Relation }[] };
 export type SeriesResult = WorldSeries;
+export interface Snapshot { year: number; owner: Int16Array }
+export type CivSeriesResult = { id: number; series: Civ['series'] }[];
