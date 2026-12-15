@@ -11,6 +11,8 @@ let advanceLeft = 0;
 let pending: SimEvent[] = [];
 let lastCultureCount = -1;
 let lastReligionCount = -1;
+let lastWarKey = '';
+let lastTradeKey = '';
 let lastNamesKey = '';
 let yearAcc = 0;
 let lastTick = 0;
@@ -24,7 +26,7 @@ function sendReady(fresh: boolean) {
   if (!state) return;
   const terrain = renderTerrain(state.world);
   post({ type: 'ready', world: state.world, terrain, worldId: state.worldId, year: state.year, startYear: state.startYear, fresh }, [terrain.data.buffer]);
-  lastCultureCount = -1; lastReligionCount = -1; lastNamesKey = ''; pending = [];
+  lastCultureCount = -1; lastReligionCount = -1; lastWarKey = ''; lastTradeKey = ''; lastNamesKey = ''; pending = [];
   postView();
 }
 
@@ -36,7 +38,8 @@ function postView() {
     owner: pr.owner.slice(),
     pop: Float32Array.from(pr.pop),
     farming: pr.farming.slice(), urban: pr.urban.slice(), culture: pr.culture.slice(), foodPC: pr.foodPC.slice(),
-    religion: pr.religion.slice(), gdp: pr.gdp.slice(),
+    religion: pr.religion.slice(), gdp: pr.gdp.slice(), controller: pr.controller.slice(),
+    battles: s.battles.filter((b) => b.year > s.year - 10),
     civs: s.civs.map(({ series: _s, events: _e, ...rest }) => rest),
     events: pending,
     speed,
@@ -47,6 +50,10 @@ function postView() {
     lastCultureCount = s.cultures.length;
     view.cultures = s.cultures.map((c) => ({ id: c.id, name: c.name, color: c.color, parent: c.parent }));
   }
+  const wk = s.wars.length + ':' + s.wars.reduce((a, w) => a + w.battles + (w.end ?? 0), 0);
+  if (wk !== lastWarKey) { lastWarKey = wk; view.wars = s.wars.slice(-300).map((w) => ({ ...w, attackers: w.attackers.slice(), defenders: w.defenders.slice() })); }
+  const tk = s.tradeLinks.length + ':' + (s.tradeLinks[0]?.volume ?? 0);
+  if (tk !== lastTradeKey) { lastTradeKey = tk; view.tradeLinks = s.tradeLinks.map((t) => ({ ...t })); }
   if (s.religions.length !== lastReligionCount) {
     lastReligionCount = s.religions.length;
     view.religions = s.religions.map((r) => ({ ...r }));
@@ -55,7 +62,7 @@ function postView() {
   if (key.split(':')[0] !== lastNamesKey.split(':')[0]) { view.cityNames = s.cityNames.slice(); }
   lastNamesKey = key;
   pending = [];
-  post({ type: 'view', view }, [view.owner.buffer, view.pop.buffer, view.farming.buffer, view.urban.buffer, view.culture.buffer, view.foodPC.buffer, view.religion.buffer, view.gdp.buffer]);
+  post({ type: 'view', view }, [view.owner.buffer, view.pop.buffer, view.farming.buffer, view.urban.buffer, view.culture.buffer, view.foodPC.buffer, view.religion.buffer, view.gdp.buffer, view.controller.buffer]);
   lastPost = performance.now();
   dirty = false;
 }
@@ -131,7 +138,15 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         if (!state) return;
         const q = msg.q;
         let data: unknown = null;
-        if (q.kind === 'civ') data = state.civs[q.id] ? { ...state.civs[q.id], eventList: state.civs[q.id].events.map((id) => state!.events.find((e) => e.id === id)).filter(Boolean) } : null;
+        if (q.kind === 'civ') {
+          const st = state, id = q.id;
+          data = st.civs[id] ? {
+            ...st.civs[id],
+            eventList: st.civs[id].events.map((eid) => st.events.find((e) => e.id === eid)).filter(Boolean),
+            relations: Object.entries(st.relations).map(([k, rel]) => { const [a, b] = k.split(':').map(Number); return a === id ? { other: b, rel } : b === id ? { other: a, rel } : null; })
+              .filter((x): x is NonNullable<typeof x> => !!x && st.civs[x.other].alive),
+          } : null;
+        }
         else if (q.kind === 'events') data = state.events;
         else if (q.kind === 'series') data = state.series;
         else if (q.kind === 'snapshot') {

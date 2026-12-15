@@ -171,8 +171,12 @@ function computeContacts(s: SimState): Map<number, { id: number; w: number }[]> 
     const nav = s.civs[a].fx.navRange;
     for (let k = 0; k < g.seaLinks.length; k++) if (g.seaDist[k] <= nav) { const o = pr.owner[g.seaLinks[k]]; if (o >= 0 && o !== a) add(a, o, 0.06); }
   }
-  const extra = (s as any).tradeContacts as Map<number, Map<number, number>> | undefined;
-  if (extra) for (const [a, m] of extra) for (const [o, w] of m) add(a, o, w);
+  // trade partners exchange ideas in proportion to how much their trade matters to the smaller economy
+  for (const t of s.tradeLinks) {
+    const small = Math.max(1, Math.min(s.civs[t.a].gdp, s.civs[t.b].gdp));
+    const w = Math.min(0.3, 0.05 + 2 * t.volume / small);
+    add(t.a, t.b, w); add(t.b, t.a, w);
+  }
   const out = new Map<number, { id: number; w: number }[]>();
   for (const [a, m] of acc) out.set(a, [...m.entries()].filter(([id]) => s.civs[id].alive).map(([id, w]) => ({ id, w: Math.min(0.8, w) })));
   return out;

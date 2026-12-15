@@ -68,7 +68,7 @@ export function economySystem(ctx: Ctx) {
     if (o < 0) { pr.gdp[p] = foodVal; continue; }
     const civ = s.civs[o];
     const h = 1 + 0.08 * civ.education;
-    const Pi = civ.fx.productivity * ENERGY_MULT[civ.fx.energyTier] * energyFactor(civ) * (0.75 + 0.45 * pr.infra[p]) * (0.7 + 0.3 * civ.stability) * (1 - 0.5 * pr.devastation[p]);
+    const Pi = civ.fx.productivity * ENERGY_MULT[civ.fx.energyTier] * energyFactor(civ) * (0.75 + 0.45 * pr.infra[p]) * (0.7 + 0.3 * civ.stability) * (1 - 0.5 * pr.devastation[p]) * (1 + civ.tradeGain) * (pr.controller[p] >= 0 ? 0.6 : 1);
     const workers = pop * 0.55;
     const L = workers * (1 - pr.agShare[p]);
     const kPerJob = 0.8 * KSTAR * Pi * BASE_Y * h;
@@ -104,7 +104,7 @@ export function economySystem(ctx: Ctx) {
       0.08 + 0.4 * savingsRate(civ),
       0.02 + 0.025 * fx.energyTier,
       0.28 + 0.25 * civ.urban,
-      0.07 + 0.08 * (a.pop > 0 ? a.coastal / a.pop : 0) + ((s as any).tradeShare?.[civ.id] ?? 0),
+      0.07 + 0.08 * (a.pop > 0 ? a.coastal / a.pop : 0) + civ.tradeGain * 0.8,
       0.025 * countCat(civ, 'Computing') + 0.008 * countCat(civ, 'Communications'),
     ];
     const tw = w.reduce((x, y) => x + y, 0);
@@ -114,7 +114,7 @@ export function economySystem(ctx: Ctx) {
     if (s.year > civ.policy.lockedUntil) adaptPolicy(civ, taxNorm);
     const adminCover = Math.min(1, adminCapacity(civ) / Math.max(1, civ.provinces));
     civ.revenue = civ.policy.tax * civ.gdp * g.taxEff * (0.55 + 0.45 * civ.stability) * (0.6 + 0.4 * adminCover);
-    const budget = civ.revenue + civ.treasury * 0.1;
+    const budget = Math.max(0, civ.revenue + civ.treasury * 0.1);
     civ.treasury *= 0.9;
     const sp = civ.policy.spend;
     const int = (share: number) => (civ.gdp > 0 ? (budget * share) / civ.gdp : 0);
@@ -167,7 +167,7 @@ function adaptPolicy(civ: Civ, taxNorm: number) {
   const p = civ.policy;
   p.tax += (taxNorm - p.tax) * 0.1;
   const target = { ...g.spend };
-  if (civ.warExhaustion > 0.05 || (civ as any).atWar) target.military += 0.25;
+  if (civ.warExhaustion > 0.05 || civ.atWar > 0) target.military += 0.25;
   if (civ.stability < 0.4) { target.administration += 0.08; target.welfare += 0.05; }
   if (civ.era >= 8) { target.education += 0.05; target.health += 0.05; }
   const sum = Object.values(target).reduce((a, b) => a + b, 0);

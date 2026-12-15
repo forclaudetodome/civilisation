@@ -6,7 +6,9 @@ import { Flag } from './Flag';
 import { LineChart } from './Chart';
 import { BIOME_NAMES, RES_INFO } from '../render/palette';
 import { govLabel } from '../sim/systems/polity';
-import type { Civ, SimEvent } from '../sim/state';
+import type { Civ } from '../sim/state';
+import type { CivDetail as CivDetailT } from '../sim/protocol';
+import { WarScore } from './LeftPanel';
 import { EventLine, selectEvent } from './EventsBar';
 import { TILE_KM2 } from './scene';
 import { lifeExpectancy } from '../sim/systems/demography';
@@ -17,7 +19,7 @@ import { TECHS, TECH_COUNT, techLevel } from '../sim/techs';
 import { ERAS } from '../sim/types';
 import { seriesColor } from './Chart';
 
-type CivDetail = Civ & { eventList: SimEvent[] };
+type CivDetail = CivDetailT;
 
 export function RightPanel() {
   const civId = useStore(client.store, (s) => s.selectedCiv);
@@ -76,6 +78,7 @@ function CivPanel({ id }: { id: number }) {
       <Section title="Territory history" defaultOpen={false}>
         {detail && <LineChart series={[{ name: 'Regions', x: detail.series.year, y: detail.series.territory, color: civ.color }]} yMin={0} />}
       </Section>
+      <RelationsSection civ={civ} detail={detail} />
       <EconomySection civ={civ} detail={detail} />
       <PoliticsSection civ={civ} detail={detail} />
       <TechnologySection civ={civ} detail={detail} />
@@ -113,6 +116,90 @@ function ShareBar({ parts }: { parts: { label: string; value: number }[] }) {
         ))}
       </div>
     </div>
+  );
+}
+
+function CivLink({ id }: { id: number }) {
+  const c = useStore(client.store, (s) => s.civs[id]);
+  if (!c) return null;
+  return (
+    <button className="inline-flex items-center gap-1.5 hover:underline min-w-0" onClick={() => { client.store.set({ selectedCiv: id }); if (c.alive) client.focusProvince(c.capital); }}>
+      <Flag flag={c.flag} size={16} /><span className="truncate">{c.name}</span>
+    </button>
+  );
+}
+
+function RelationsSection({ civ, detail }: { civ: Summary; detail: CivDetail | null }) {
+  const wars = useStore(client.store, (s) => s.wars);
+  const civs = useStore(client.store, (s) => s.civs);
+  const trade = useStore(client.store, (s) => s.tradeLinks);
+  const mine = wars.filter((w) => w.attackers.includes(civ.id) || w.defenders.includes(civ.id));
+  const active = mine.filter((w) => w.end === null);
+  const past = mine.filter((w) => w.end !== null).slice(-6).reverse();
+  const vassals = civs.filter((c) => c.alive && c.overlord === civ.id);
+  const partners = trade.filter((t) => t.a === civ.id || t.b === civ.id).map((t) => ({ id: t.a === civ.id ? t.b : t.a, v: t.volume, sea: t.sea })).sort((x, y) => y.v - x.v);
+  const rels = (detail?.relations ?? []).slice().sort((a, b) => b.rel.opinion - a.rel.opinion);
+  const allies = rels.filter((r) => r.rel.alliance);
+  const year = useStore(client.store, (s) => s.year);
+  if (!civ.alive) return null;
+  return (
+    <Section title="Foreign relations">
+      {civ.overlord >= 0 && <Row label="Vassal of" value={<CivLink id={civ.overlord} />} />}
+      {vassals.length > 0 && <Row label="Vassals" value={<span className="flex flex-col items-end gap-0.5">{vassals.map((v) => <CivLink key={v.id} id={v.id} />)}</span>} />}
+      <Row label="Allies" value={allies.length ? <span className="flex flex-col items-end gap-0.5">{allies.map((r) => <CivLink key={r.other} id={r.other} />)}</span> : 'None'} />
+      <Row label="Trade" value={`${fmtMoney(civ.tradeVolume)} / yr`} hint="Total value of trade with all partners; raises productivity" />
+      {civ.colonies > 0 && <Row label="Colonial regions" value={civ.colonies} />}
+      {active.length > 0 && <div className="label mt-3 mb-1">At war</div>}
+      {active.map((w) => {
+        const att = w.attackers.includes(civ.id);
+        const enemy = att ? w.defenders[0] : w.attackers[0];
+        return (
+          <div key={w.id} className="py-1">
+            <div className="text-[12px] font-semibold">{w.name}</div>
+            <div className="flex items-center gap-2 text-[11.5px] mt-0.5">
+              <span className="text-ink-3">vs</span><CivLink id={enemy} />
+              <WarScore score={att ? w.score : -w.score} />
+              <span className="tnum text-ink-3">{w.battles} battle{w.battles === 1 ? "" : "s"}</span>
+            </div>
+            <div className="text-[10.5px] text-ink-3">Since {fmtYear(w.start)} · about {fmtBig(w.casualties)} dead</div>
+          </div>
+        );
+      })}
+      {partners.length > 0 && <>
+        <div className="label mt-3 mb-1">Trade partners</div>
+        {partners.map((p) => <Row key={p.id} label={<CivLink id={p.id} />} value={`${fmtMoney(p.v)}${p.sea ? ' · sea' : ''}`} />)}
+      </>}
+      {rels.length > 0 && <>
+        <div className="label mt-3 mb-1">Opinion of neighbours</div>
+        {rels.slice(0, 10).map((r) => (
+          <div key={r.other} className="flex items-center gap-2 py-0.5 text-[12px]">
+            <span className="flex-1 min-w-0"><CivLink id={r.other} /></span>
+            {r.rel.truceUntil > year && <span className="text-[10.5px] text-ink-3">truce</span>}
+            <OpinionBar v={r.rel.opinion} />
+          </div>
+        ))}
+      </>}
+      {past.length > 0 && <>
+        <div className="label mt-3 mb-1">Past wars</div>
+        {past.map((w) => (
+          <div key={w.id} className="py-0.5 text-[11.5px]">
+            <span className="font-semibold">{w.name}</span> <span className="text-ink-3">({fmtYear(w.start)}–{fmtYear(w.end!)})</span>
+            <div className="text-ink-3 text-[11px] leading-snug">{w.outcome}</div>
+          </div>
+        ))}
+      </>}
+    </Section>
+  );
+}
+
+/** Opinion from −1 (hostile) to +1 (friendly), drawn from a centre line. */
+function OpinionBar({ v }: { v: number }) {
+  const w = Math.min(1, Math.abs(v)) * 50;
+  return (
+    <span className="relative w-[90px] h-2 rounded-full bg-panel-2 shrink-0" title={`Opinion ${v >= 0 ? '+' : ''}${Math.round(v * 100)}`}>
+      <span className="absolute top-0 bottom-0 w-px left-1/2 bg-[var(--c-ink-3)]" />
+      <span className="absolute top-0 bottom-0 rounded-full" style={{ left: v >= 0 ? '50%' : `${50 - w}%`, width: `${w}%`, background: v >= 0 ? 'var(--c-good)' : 'var(--c-danger)' }} />
+    </span>
   );
 }
 
@@ -233,6 +320,7 @@ function RegionPanel({ p, compact }: { p: number; compact: boolean }) {
           <div className="label">Region</div>
           <div className="font-display text-[19px] font-semibold truncate">{cityNames[p] || BIOME_NAMES[top[0][0]]}</div>
           <div className="text-[12px] text-ink-2">{settlement}{owner >= 0 && civs[owner] ? ` · ${civs[owner].name}` : pop > 0 ? ' · stateless' : ''}</div>
+          {view && view.controller[p] >= 0 && civs[view.controller[p]] && <div className="text-[12px] text-danger font-semibold">Occupied by {civs[view.controller[p]].name}</div>}
         </div>
         {!compact && <button className="btn btn-ghost" onClick={() => client.store.set({ selectedProvince: -1 })}>✕</button>}
       </div>

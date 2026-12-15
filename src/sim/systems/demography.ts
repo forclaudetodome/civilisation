@@ -124,5 +124,5 @@ function birthTransition(s: SimState, p: number) {
   const c = s.civs[o];
   const wealth = Math.max(0, Math.min(1, Math.log10(Math.max(1, c.gdpPC) / 600) / 1.8));
   const t = Math.min(1, 0.35 * Math.min(1, c.education / 8) + 0.3 * Math.min(1, s.prov.urban[p] / 0.6) + 0.35 * wealth + 0.6 * c.fx.birthControl);
-  return 1 - 0.75 * t;
+  return 1 - 0.7 * t;
 }

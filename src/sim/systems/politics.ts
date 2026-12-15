@@ -4,6 +4,7 @@ import { GOVS, GOV_TYPES } from '../government';
 import { hasTech } from './technology';
 import { adminCapacity } from './economy';
 import { religiousDiversity } from './religion';
+import { maybeCivilWar } from './fragmentation';
 
 /**
  * How well each form of government suits a society's current conditions (≈0..1).
@@ -78,7 +79,9 @@ export function politicsSystem(ctx: Ctx) {
       const w = pool.map((k) => Math.pow(fit[k], 3));
       const pick = pool[rng.weighted(w)] ?? best;
       const coup = pick === 'authoritarian' || (GOVS[civ.government].militarism > 0.5 && rng.chance(0.3));
+      const old = civ.government;
       changeGov(ctx, civ, coup ? (fit.authoritarian > 0.05 ? 'authoritarian' : pick) : pick, coup ? 'coup' : 'revolution');
+      if (!coup) maybeCivilWar(ctx, civ, old);
     } else if (civ.stability < 0.45 && gap > 0.2 && rng.chance(0.012)) {
       changeGov(ctx, civ, fit.authoritarian > 0.3 && rng.chance(0.5) ? 'authoritarian' : best, 'coup');
     } else if (civ.stability >= 0.45 && gap > 0.18 && rng.chance(0.02 + gap * 0.05)) {

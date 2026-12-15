@@ -55,9 +55,13 @@ IndexedDB and can be exported to / imported from files.
   requirements; economies with capital, sectors, state budgets, education, health and living standards; eleven
   forms of government with satisfaction, stability, revolutions, coups and reforms; organised religions that are
   founded and spread. All seven starting scenarios: Untouched, Dawn, Ancient, Medieval, Industrial, Modern and Custom.
+- **International relations** (Phase 4): trade networks, opinions and alliances, vassals, wars with fronts,
+  occupation, battles and peace treaties, secession, collapse into successor states, civil wars, ocean colonisation
+  and decolonisation.
 - **Interface**: time controls with auto-pause on major events, civilisation list with search, civilisation panel
   (economy, sectors, budget, politics, technology tree, history charts) and region panel, recent-events feed and
-  notifications, Political / Physical / Population / Resources / Economy / Technology / Religion & culture / Climate layers.
+  notifications, wars list, foreign relations panel, and all ten map layers (Political, Physical, Population, Resources,
+  Economy, Technology, Religion & culture, Trade, Military & wars, Climate).
 - **Saving**: multiple named saves in IndexedDB, automatic save of the current world, resume on reload,
   export/import as compressed files.
 

@@ -1,4 +1,4 @@
-import { emptyScene, type CityMarker, type MapLabel, type MapScene } from '../render/MapRenderer';
+import { emptyScene, type CityMarker, type MapLabel, type MapScene, type RouteLine } from '../render/MapRenderer';
 import { climateOverlay, provinceOverlay } from '../render/overlays';
 import { hexToRgb, lerpRGB, SCALE_ECON, SCALE_SEQ, SCALE_TECH } from '../render/colors';
 import type { AppState } from './client';
@@ -30,6 +30,50 @@ export function econRange(pop: ArrayLike<number>, gdp: ArrayLike<number>): [numb
   const mid = Math.sqrt(lo * hi);
   if (hi / lo < 4) { lo = mid / 2; hi = mid * 2; }
   return [lo, hi];
+}
+
+/** Pairs of adjacent regions held by civilisations at war with each other. */
+function warFronts(st: AppState): { a: number; b: number }[] {
+  const v = st.view!, w = st.world!;
+  const active = st.wars.filter((x) => x.end === null);
+  if (!active.length) return [];
+  const enemies = new Set<number>();
+  for (const x of active) for (const a of x.attackers) for (const d of x.defenders) { enemies.add(a * 4096 + d); enemies.add(d * 4096 + a); }
+  const ctl = (p: number) => (v.controller[p] >= 0 ? v.controller[p] : v.owner[p]);
+  const out: { a: number; b: number }[] = [];
+  for (let p = 0; p < w.provinces.length; p++) {
+    const cp = ctl(p); if (cp < 0) continue;
+    for (const n of w.provinces[p].neighbors) {
+      if (n < p) continue;
+      const cn = ctl(n);
+      if (cn >= 0 && enemies.has(cp * 4096 + cn)) out.push({ a: p, b: n });
+    }
+  }
+  return out;
+}
+
+/** Trade links drawn as gentle arcs between capitals; width grows with volume. */
+function tradeRoutes(st: AppState): RouteLine[] {
+  const w = st.world!;
+  const out: RouteLine[] = [];
+  const maxV = Math.max(1, ...st.tradeLinks.map((t) => t.volume));
+  for (const t of st.tradeLinks) {
+    const a = w.provinces[st.civs[t.a].capital], b = w.provinces[st.civs[t.b].capital];
+    if (!a || !b) continue;
+    const x0 = a.cx + 0.5, y0 = a.cy + 0.5;
+    const x1 = x0 + wrapDx(a.cx, b.cx, w.W), y1 = b.cy + 0.5;
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, dx = x1 - x0, dy = y1 - y0;
+    const bend = t.sea ? 0.18 : 0.08;
+    const cx = mx - dy * bend, cy = my + dx * bend;
+    const pts = new Float32Array(34);
+    for (let i = 0; i <= 16; i++) {
+      const u = i / 16, q = 1 - u;
+      pts[i * 2] = q * q * x0 + 2 * q * u * cx + u * u * x1;
+      pts[i * 2 + 1] = q * q * y0 + 2 * q * u * cy + u * u * y1;
+    }
+    out.push({ pts, width: 0.5 + 3 * Math.sqrt(t.volume / maxV), color: t.sea ? 'rgba(120,200,255,0.8)' : 'rgba(255,214,120,0.75)', dash: t.sea ? [6, 4] : undefined });
+  }
+  return out;
 }
 
 /** Build the map scene for the current layer from the latest simulation view. */
@@ -87,6 +131,24 @@ export function buildScene(st: AppState, hoverTile: number): MapScene {
         return lerpRGB(SCALE_TECH, era / 11);
       }, (p) => (v.owner[p] >= 0 ? 0.82 : 0.45)));
       sc.overlay = c.overlay; sc.overlayVersion = c.version; sc.dimTerrain = 1;
+    } else if (layer === 'military') {
+      const mil = st.civs.map((c) => c.military);
+      const max = Math.max(1, ...mil);
+      const c = cached('military', `${v.year}:${st.worldId}`, () => provinceOverlay(w, (p) => {
+        const o = v.owner[p]; if (o < 0) return null;
+        return lerpRGB(SCALE_SEQ, Math.log(1 + mil[o]) / Math.log(1 + max));
+      }, 0.75));
+      sc.overlay = c.overlay; sc.overlayVersion = c.version; sc.dimTerrain = 1;
+    } else if (layer === 'trade') {
+      const civColors2 = st.civs.map((c) => hexToRgb(c.color));
+      const c = cached('tradebase', `${v.year}:${st.worldId}`, () => provinceOverlay(w, (p) => (v.owner[p] >= 0 ? civColors2[v.owner[p]] : null), 0.3));
+      sc.overlay = c.overlay; sc.overlayVersion = c.version; sc.dimTerrain = 1;
+      sc.routes = tradeRoutes(st);
+    }
+    if (layer === 'political' || layer === 'military') {
+      sc.occupied = v.controller;
+      sc.fronts = warFronts(st);
+      sc.battles = v.battles.map((b) => ({ x: w.provinces[b.province].cx + 0.5, y: w.provinces[b.province].cy + 0.5, age: v.year - b.year, size: Math.min(1, Math.log10(1 + b.size) / 5) }));
     }
     if (layer !== 'physical' && layer !== 'climate' && layer !== 'resources') sc.owners = v.owner;
     if (layer === 'political') sc.owners = v.owner;
