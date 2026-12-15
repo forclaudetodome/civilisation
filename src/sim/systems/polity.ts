@@ -46,7 +46,7 @@ export function createCiv(ctx: Ctx, capital: number, opts: { government?: GovTyp
     gdp: 0, gdpPrev: 0, gdpGrowth: 0, gdpPC: 0, sectors: [0, 0, 0, 0, 0, 0, 0, 0], agShare: 0.9, unemployment: 0.02, revenue: 0, treasury: 0,
     livingStd: 0, expectations: 0, inequality: 0.3, military: 0, milStock: 0,
     policy: { tax: 0.05, spend: { ...GOVS[opts.government ?? 'chiefdom'].spend }, migration: 'normal', trade: 'normal', lockedUntil: -1e9 },
-    overlord: -1, tradeVolume: 0, tradeGain: 0, atWar: 0, colonies: 0, disasterShock: 0, emissions: 0, researchBoost: 1, boostUntil: -1e9,
+    overlord: -1, tradeVolume: 0, tradeGain: 0, atWar: 0, colonies: 0, disasterShock: 0, crisis: 0, emissions: 0, researchBoost: 1, boostUntil: -1e9,
     fx: BASE_FX, resources: new Array(RES_COUNT).fill(0),
   };
   const parent = opts.parent !== undefined && opts.parent >= 0 ? s.civs[opts.parent] : null;

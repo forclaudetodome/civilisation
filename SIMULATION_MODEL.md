@@ -74,12 +74,18 @@ everyone must farm (a Malthusian trap); with spare land or better tools, the agr
 States pool part of their food between regions (more with infrastructure).
 
 **Vital rates.**
-- Births: `b = 0.045 × clamp(0.55 + 0.45·food, 0.4, 1.05) × (1 − 0.7·t)`, where the demographic transition
+- Births: `b = 0.045 × clamp(0.55 + 0.45·food, 0.4, 1.05) × (1 − 0.7·t) × crowding`, where the demographic transition
   `t = 0.35·min(1, schooling/8) + 0.3·min(1, urban/0.6) + 0.35·wealth + 0.6·birth control` (capped at 1).
   Education, cities, wealth and contraception therefore lower fertility, as in the historical transition.
+  `crowding = 1 − 0.75·t·clamp((pop/K − 0.7)/0.3)`: in transitioned societies fertility falls further as a region
+  fills up (housing and child-rearing costs), so advanced populations settle around 75–85% of carrying capacity
+  instead of pressing against the food limit. Pre-transition societies (t ≈ 0) are limited by food alone.
 - Life expectancy `LE = 20 + 65·health`; base deaths `= (1/LE)·(0.55 + 0.45·b/0.045)` (younger populations have
   lower crude death rates).
-- Famine: `+0.25·(1 − food)^1.5`; urban disease `+0.012·urban·(1 − sanitation)`; war damage `+0.02·devastation`.
+- Famine: `+0.25·(1 − food)^1.5`; urban disease `+0.012·urban·(1 − sanitation)·(1 − 0.7·clamp((health − 0.3)/0.5))`
+  (vaccines and antibiotics also make cities healthier); war damage `+0.02·devastation`.
+- Urbanisation moves 3% a year towards `min(technology's urban cap, 0.85·non-farm share)`; later technologies
+  (combustion, mass production, container shipping, the internet, automation) raise the cap to about 0.7.
 - Populations therefore grow fastest with surplus food and level off just below carrying capacity; they cannot grow without limit.
 
 **Migration.** Attractiveness `A = ln(food) + 0.35·ln((K+1)/(pop+1)) − 1.5·devastation`. Each year 1% of a region's
@@ -114,8 +120,11 @@ birth control, pollution, navigation range, energy tier) and sometimes required 
 tin, steam power needs coal, combustion needs oil, nuclear power needs uranium, computers need rare minerals).
 
 - **Research points** per year:
-  `RP = 0.4·(pop/10k)^0.55 · (0.3 + 0.9·non-farm share) · (0.4 + schooling/6) · (0.6 + 0.6·stability) · Fx.research · (1 + 2·tech-sector share)`.
-- **Cost** of a technology: `50 · 2.03^era`, reduced by up to 60% when contacts already know it (diffusion), ×4 without
+  `RP = 0.4·(pop/10k)^0.55 · (0.3 + 0.9·non-farm share) · (0.4 + schooling/6) · (0.6 + 0.6·stability) · Fx.research · (1 + 2·tech-sector share) · √max(1, GDP per person/$1,000)`.
+  The last factor stands for the universities, laboratories and R&D that rich societies fund; it only matters from
+  the Early Modern era on.
+- **Cost** of a technology: `50 · 2.03^era · m_era` with `m = [1, 1.3, 1.8, 1.6, 1.4, 1.3, 1.2, 1.1, 1, 1.1, 1.6, 2.4]`
+  (Phase 8 calibration: slower Bronze and Iron Ages, a slower approach to the Future era), reduced by up to 60% when contacts already know it (diffusion), ×4 without
   its resources (they can still be imported through contacts), ×3 per era beyond the next one.
 - **Choice**: points go to the three most favoured available technologies. Preference reflects circumstances
   (coastal → navigation, hungry farmers → agriculture, coal → energy, cities → medicine, culture traits) and is scaled
@@ -131,6 +140,10 @@ tin, steam power needs coal, combustion needs oil, nuclear power needs uranium, 
   `Y = A·K^0.33·(L·h)^0.67`, calibrated so each effective worker produces `Π·$420` at the steady-state capital/output
   ratio 1.25. Productivity Π = technology × energy regime (muscle 1 → water/wind 1.05 → coal 1.4 → oil/electric 1.9 →
   nuclear/renewables 2.3 → fusion 2.8) × infrastructure × stability × (1 − war damage). Human capital `h = 1 + 0.08·schooling`.
+- **Economic crises**: from the Classical era each state has a 1.2% chance a year (2.5% after a year of output growth
+  above 4%) of a crisis that removes 5–20% of output and fades by a fifth each year. A crisis spreads to each trade
+  partner for whom the link is worth over 3% of GDP with probability 40%, at half strength. The lost output lowers
+  living standards against expectations, and so satisfaction and stability.
 - **Capital** accumulates from savings (5–20% of GDP, rising by era) and depreciates 5% a year, so output converges to a
   technology-determined level rather than growing forever.
 - **Labour**: states draw workers out of farming up to `1 − min(0.4, 0.04 + tax·0.6 + urban cap·0.5)`; from the
@@ -190,16 +203,22 @@ strongest links. Trade raises productivity by `min(25%, 0.6·trade/GDP)`, grows 
 
 ## 12. Diplomacy and alliances
 Each pair of civilisations in contact has an opinion (−1..1) that drifts every five years towards:
-`0.05 + 0.25·same culture + 0.2·same faith − 0.2·(1 − tolerance)·different organised faiths − min(0.3, 0.03·shared border)
+`0.25·same culture + 0.2·same faith − 0.2·(1 − tolerance)·different organised faiths − min(0.4, 0.05·shared border)
+− min(0.35, 0.05·claims)
 + min(0.3, 3·trade/smaller GDP) + 0.15·allied − 0.5·e^(−years since last war/60) + 0.15·both free regimes
 − 0.2·mean militarism − 0.1·overlord/vassal`, plus noise. Pairs above 0.4 may ally (at most four allies each);
 alliances lapse below 0.1. Vassals pay 15% of their revenue as tribute, follow their overlord into war and may be
 absorbed peacefully after 50 years if they share its culture and like it.
+**Claims** are regions inhabited by one side's ruling people but held by the other (irredentism); they sour
+relations and make war over them likelier (target value ×(1 + 0.15·claims), up to 8).
+**Emancipation**: after 30 years a vassal of another culture is released with probability 0.1% a year (0.6% if the
+overlord is a republic, democracy or federation), plus 0.6% if its military exceeds half the overlord's.
 
 ## 13. War
 - **Declaration**: a stable (> 0.3), unexhausted state at peace considers war with probability
-  `0.03·(0.6·government militarism + 0.4·culture militarism)` a year. It targets a neighbour it dislikes
-  (opinion < −0.05), with no alliance or truce, that its side (allies at 60%, vassals, overlord) outmatches by 25%.
+  `0.045·(0.6·government militarism + 0.4·culture militarism)` a year. It targets a neighbour it does not like
+  (opinion below `0.25·militarism − 0.1`, so militaristic regimes attack even lukewarm neighbours), with no alliance or
+  truce, that its side (allies at 60%, vassals, overlord) outmatches by 15%.
   Targets are valued by population, dislike, strength ratio and length of the border; another faith makes war
   likelier and may make it a holy war. Allies and vassals of both leaders join.
 - **Fronts and battles**: fronts are adjacent regions held by opposite sides (sea links when there is no land front).
@@ -323,10 +342,9 @@ the world that "explain" them, and states do not react to the overseer as a bein
 ## Assumptions & limitations (so far)
 - Economies are open only through trade links; there is no explicit commodity market or prices other than food.
 - Wars are fought between states only; there are no independent armies, sieges or naval battles as separate units.
-- Technologically advanced states can still be at their food carrying capacity far into the future, holding the
-  agricultural share near 60% (to be balanced in Phase 8).
 - Monetary values are in constant international dollars; there is no inflation, money or prices other than food.
-- Technology pacing varies a lot between seeds (Industrial era between about 100 BCE and 1400 CE in Dawn runs).
+- Technology pacing still varies between seeds: in Dawn runs on medium maps the Industrial era arrives between about
+  700 and 2000 CE (large connected continents are fastest). Each run is a different history, not a replay of Earth's.
 
 - The planet is a cylinder (wraps east–west, not over the poles); there are no seasons, only annual means.
 - Plate motion is a static snapshot; there is no erosion simulation beyond noise and drainage.

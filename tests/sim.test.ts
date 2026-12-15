@@ -23,7 +23,13 @@ describe('simulation', () => {
   it('populations stay bounded by carrying capacity', () => {
     const s = run('bounds', 'dawn', 600);
     // a sudden drought or disaster can push a region above its (reduced) capacity for a few years
-    for (let p = 0; p < s.prov.pop.length; p++) if (s.prov.droughtYears[p] === 0 && s.prov.devastation[p] < 0.05) expect(s.prov.pop[p]).toBeLessThanOrEqual(s.prov.capacity[p] * 1.2 + 100);
+    // states move food between their regions, so a core region can sit somewhat above its own capacity
+    let pop = 0, cap = 0;
+    for (let p = 0; p < s.prov.pop.length; p++) {
+      pop += s.prov.pop[p]; cap += s.prov.capacity[p];
+      if (s.prov.droughtYears[p] === 0 && s.prov.devastation[p] < 0.05) expect(s.prov.pop[p]).toBeLessThanOrEqual(s.prov.capacity[p] * 1.5 + 100);
+    }
+    expect(pop).toBeLessThanOrEqual(cap * 1.05);
   });
   it('civilisations emerge from farming populations', () => {
     const s = run('emerge', 'dawn', 800);
@@ -132,5 +138,36 @@ describe('history and timeline', () => {
     expect(parseYear('soon')).toBeNull();
     expect(plural(1, 'year')).toBe('1 year');
     expect(plural(3, 'battle')).toBe('3 battles');
+  });
+});
+
+describe('long-run balance', () => {
+  it('a dawn world stays healthy and eventful over 4,000 years', () => {
+    const s = run('long-run', 'dawn', 4000);
+    const alive = s.civs.filter((c) => c.alive);
+    expect(alive.length).toBeGreaterThan(2);
+    // states move food between their regions, so the bound holds for the world as a whole
+    let pop = 0, cap = 0;
+    for (let p = 0; p < s.prov.pop.length; p++) { expect(Number.isFinite(s.prov.pop[p])).toBe(true); pop += s.prov.pop[p]; cap += s.prov.capacity[p]; }
+    expect(pop).toBeLessThanOrEqual(cap * 1.1);
+    for (const c of alive) { expect(Number.isFinite(c.gdp)).toBe(true); expect(Number.isFinite(c.stability)).toBe(true); }
+    // history keeps moving: wars still start in the last thousand years
+    expect(s.wars.filter((w) => w.start > s.year - 1000).length).toBeGreaterThan(0);
+    // technology has advanced well beyond the Neolithic but not run out
+    const maxEra = Math.max(...alive.map((c) => c.era));
+    expect(maxEra).toBeGreaterThanOrEqual(4);
+  }, 60000);
+  it('economic crises happen in market economies', () => {
+    const s = run('crisis-test', 'industrial', 150);
+    expect(s.events.some((e) => e.category === 'economy' && e.title.startsWith('Economic crisis'))).toBe(true);
+  });
+  it('advanced societies leave the land and stay below carrying capacity', () => {
+    const s = run('modern-balance', 'modern', 150);
+    let pop = 0, ag = 0, cap = 0;
+    for (const c of s.civs) if (c.alive && c.era >= 9) { pop += c.pop; ag += c.agShare * c.pop; }
+    for (let p = 0; p < s.prov.pop.length; p++) if (s.prov.owner[p] >= 0 && s.civs[s.prov.owner[p]].era >= 9) cap += s.prov.capacity[p];
+    expect(pop).toBeGreaterThan(0);
+    expect(ag / pop).toBeLessThan(0.25);
+    expect(pop / cap).toBeLessThan(0.95);
   });
 });

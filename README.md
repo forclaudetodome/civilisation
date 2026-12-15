@@ -70,6 +70,9 @@ IndexedDB and can be exported to / imported from files.
   full event history can be filtered by category, importance and text. A world statistics page (S) charts population,
   output, technology, urbanisation, wars, trade, religion and climate over time, and compares up to eight
   civilisations side by side, with a sortable table of every state, fallen ones included.
+- **Balanced long runs** (Phase 8): calibrated technology pacing, economic crises that spread along trade routes,
+  density-limited fertility in modern societies, irredentist claims, vassal emancipation and steadier warfare, so a
+  world stays eventful over thousands of years. Tests cover determinism, bounds and 4,000-year runs.
 - **Interface**: time controls with auto-pause on major events, civilisation list with search, civilisation panel
   (economy, sectors, budget, politics, technology tree, history charts) and region panel, recent-events feed and
   notifications, wars list, foreign relations panel, and all ten map layers (Political, Physical, Population, Resources,

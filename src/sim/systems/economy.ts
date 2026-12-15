@@ -55,6 +55,33 @@ export function energyFactor(civ: Civ): number {
   return 1;
 }
 
+/**
+ * ECONOMIC CRISES. Market economies (Classical era onwards) suffer occasional crises: each year a state has a
+ * 1.2% chance (2.5% when its output grew fast in the previous year, a crude bubble) of losing 5–20% of output.
+ * The loss fades by 20% a year. Crises spread along major trade links: each partner for whom the link is
+ * worth more than 3% of its GDP catches half the shock with probability 40%.
+ */
+export function crisisSystem(ctx: Ctx) {
+  const s = ctx.s, rng = ctx.rng;
+  for (const c of s.civs) if (c.alive) c.crisis *= 0.8;
+  const hit: Civ[] = [];
+  for (const c of s.civs) {
+    if (!c.alive || c.era < 4 || c.provinces < 3 || c.crisis > 0.03) continue;
+    if (!rng.chance(c.gdpGrowth > 0.04 ? 0.025 : 0.012)) continue;
+    c.crisis = 0.05 + 0.15 * rng.next();
+    hit.push(c);
+    const big = c.crisis > 0.12 && c.pop > 2e7;
+    ctx.emit('economy', big ? 3 : 2, `Economic crisis in ${c.name}`, `${big ? 'A deep' : 'A'} ${c.era >= 8 ? 'financial' : 'commercial'} crisis wipes out about ${Math.round(c.crisis * 100)}% of ${c.adjective} output.`, [c.id], c.capital);
+  }
+  for (const c of hit) for (const t of s.tradeLinks) {
+    if (t.a !== c.id && t.b !== c.id) continue;
+    const o = s.civs[t.a === c.id ? t.b : t.a];
+    if (!o.alive || o.crisis >= c.crisis * 0.5 || o.gdp <= 0 || t.volume / o.gdp < 0.03 || !rng.chance(0.4)) continue;
+    o.crisis = c.crisis * 0.5;
+    ctx.emit('economy', 1, `The ${c.adjective} crisis spreads to ${o.name}`, `Trade with ${c.name} carries the downturn into ${o.name}.`, [o.id, c.id], o.capital);
+  }
+}
+
 export function economySystem(ctx: Ctx) {
   const s = ctx.s, pr = s.prov, geo = s.world.provinces;
   const P = geo.length;
@@ -68,7 +95,7 @@ export function economySystem(ctx: Ctx) {
     if (o < 0) { pr.gdp[p] = foodVal; continue; }
     const civ = s.civs[o];
     const h = 1 + 0.08 * civ.education;
-    const Pi = civ.fx.productivity * ENERGY_MULT[civ.fx.energyTier] * energyFactor(civ) * (0.75 + 0.45 * pr.infra[p]) * (0.7 + 0.3 * civ.stability) * (1 - 0.5 * pr.devastation[p]) * (1 + civ.tradeGain) * (pr.controller[p] >= 0 ? 0.6 : 1);
+    const Pi = civ.fx.productivity * ENERGY_MULT[civ.fx.energyTier] * energyFactor(civ) * (0.75 + 0.45 * pr.infra[p]) * (0.7 + 0.3 * civ.stability) * (1 - 0.5 * pr.devastation[p]) * (1 + civ.tradeGain) * (1 - civ.crisis) * (pr.controller[p] >= 0 ? 0.6 : 1);
     const workers = pop * 0.55;
     const L = workers * (1 - pr.agShare[p]);
     const kPerJob = 0.8 * KSTAR * Pi * BASE_Y * h;

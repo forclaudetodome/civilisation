@@ -2,7 +2,7 @@ import { plural } from '../text';
 import type { Ctx } from '../context';
 import type { Civ, SimState, War, WarCause } from '../state';
 import { GOVS } from '../government';
-import { alliesOf, atWarWith, invalidateAdjacency, makeVassal, neighboursOf, peekRel, rel, vassalsOf } from './relations';
+import { alliesOf, atWarWith, invalidateAdjacency, makeVassal, neighboursOf, peekRel, rel, vassalsOf, culturalHoldings, claimsOf } from './relations';
 
 /**
  * WARFARE.
@@ -80,24 +80,27 @@ export function declareWar(ctx: Ctx, attacker: Civ, defender: Civ, cause: WarCau
 /** Yearly: states decide whether to start wars. */
 export function warDeclarations(ctx: Ctx) {
   const s = ctx.s, rng = ctx.rng;
+  let held: Map<number, Map<number, number>> | undefined;
   for (const civ of s.civs) {
     if (!civ.alive || civ.overlord >= 0 || civ.atWar > 0 || civ.provinces < 2) continue;
     if (civ.stability < 0.3 || civ.warExhaustion > 0.25 || civ.military <= 0) continue;
     const cul = s.cultures[civ.culture]?.traits ?? [0, 0, 0, 0, 0];
     const aggression = 0.6 * GOVS[civ.government].militarism + 0.4 * (cul[1] + 1) / 2;
-    if (!rng.chance(0.03 * aggression)) continue;
+    if (!rng.chance(0.045 * aggression)) continue;
     const mySide = sideFor(s, civ.id, -1);
+    held ??= culturalHoldings(s);
     let best: Civ | null = null, bestV = 0, bestCause: WarCause = 'conquest';
     for (const [tid, border] of neighboursOf(s, civ.id)) {
       const t = s.civs[tid];
       if (!t.alive || t.overlord === civ.id || civ.overlord === tid || mySide.includes(tid)) continue;
       const r = peekRel(s, civ.id, tid);
       const op = r?.opinion ?? 0;
-      if (r?.alliance || (r && r.truceUntil > s.year) || op > -0.05) continue;
+      // militaristic regimes will attack neighbours they merely feel lukewarm about
+      if (r?.alliance || (r && r.truceUntil > s.year) || op > 0.25 * GOVS[civ.government].militarism - 0.1) continue;
       const ratio = strength(s, mySide) / strength(s, sideFor(s, tid, civ.id));
-      if (ratio < 1.25) continue;
+      if (ratio < 1.15) continue;
       const otherFaith = civ.religion >= 0 && t.religion >= 0 && civ.religion !== t.religion;
-      const v = Math.sqrt(t.pop + 1000) * Math.min(3, ratio) * (0.2 - op) * (t.culture === civ.culture ? 0.7 : 1) * (otherFaith ? 1.3 : 1) * Math.min(2, 0.5 + border * 0.2);
+      const v = Math.sqrt(t.pop + 1000) * Math.min(3, ratio) * (0.2 - op) * (t.culture === civ.culture ? 0.7 : 1) * (otherFaith ? 1.3 : 1) * Math.min(2, 0.5 + border * 0.2) * (1 + 0.15 * Math.min(8, claimsOf(held, civ, t)));
       if (v > bestV) {
         bestV = v; best = t;
         bestCause = otherFaith && (civ.government === 'theocracy' || cul[3] > 0.3) ? 'religious'

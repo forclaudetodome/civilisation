@@ -6,7 +6,7 @@ import { societySystem } from './systems/society';
 import { expansionSystem, polityMaintenance } from './systems/polity';
 import { cultureDivergence, assimilation } from './systems/culture';
 import { statsSystem, snapshotOwners } from './systems/stats';
-import { economySystem } from './systems/economy';
+import { crisisSystem, economySystem } from './systems/economy';
 import { technologySystem } from './systems/technology';
 import { religionSystem } from './systems/religion';
 import { politicsSystem } from './systems/politics';
@@ -34,6 +34,7 @@ export function stepYear(s: SimState): SimEvent[] {
   expansionSystem(ctx);
   colonisationSystem(ctx);
   statsSystem(ctx, false);
+  crisisSystem(ctx);
   economySystem(ctx);
   technologySystem(ctx);
   tradeSystem(ctx);
