@@ -184,6 +184,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
           for (const sn of state.ownerSnapshots) if (sn.year <= q.year) best = sn;
           data = best ? { year: best.year, owner: best.owner.slice() } : null;
         }
+        else if (q.kind === 'civSeries') data = q.ids.filter((id) => state!.civs[id]).map((id) => ({ id, series: state!.civs[id].series }));
         post({ type: 'result', reqId: msg.reqId, data });
         break;
       }

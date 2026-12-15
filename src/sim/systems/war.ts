@@ -1,3 +1,4 @@
+import { plural } from '../text';
 import type { Ctx } from '../context';
 import type { Civ, SimState, War, WarCause } from '../state';
 import { GOVS } from '../government';
@@ -266,7 +267,7 @@ export function endWar(ctx: Ctx, w: War, winner: number, how: string, capitulati
   const place = winners ? s.cityNames[(winner === 1 ? leadA : leadD)?.capital ?? -1] : s.cityNames[leadD?.capital ?? -1];
   const big = capitulation || (internal && w.cause === 'civil');
   ctx.emit('war', big ? 3 : 2, `${place ? `Peace of ${place}` : 'Peace'}: the ${w.name} ends`,
-    `After ${Math.max(1, s.year - w.start)} years, ${w.battles} battles and about ${Math.round(w.casualties).toLocaleString('en-GB')} dead. ${outcome}`,
+    `After ${plural(Math.max(1, s.year - w.start), 'year')}, ${plural(w.battles, 'battle')} and about ${Math.round(w.casualties).toLocaleString('en-GB')} dead. ${outcome}`,
     [...all].filter((id) => s.civs[id]), (leadD ?? leadA)?.capital ?? -1);
 }
 

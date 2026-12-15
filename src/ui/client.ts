@@ -1,7 +1,7 @@
 import type { FromWorker, ToWorker, ViewUpdate, Speed, Query, CivSummary } from '../sim/protocol';
 import type { Epidemic, InterventionRecord, Religion, SimEvent, TradeLink, War } from '../sim/state';
 import type { Intervention } from '../sim/interventions';
-import type { InterveneResult } from '../sim/protocol';
+import type { InterveneResult, Snapshot } from '../sim/protocol';
 import { SAVE_FORMAT_VERSION } from '../config';
 import type { World, WorldSettings } from '../sim/types';
 import { Store } from './store';
@@ -38,6 +38,10 @@ export interface AppState {
   epidemics: Epidemic[];
   interventions: InterventionRecord[];
   overseerOpen: boolean;
+  /** Historical map playback: borders as they were in a past year (null = the present). */
+  playback: Snapshot | null;
+  statsOpen: boolean;
+  historyPlaying: boolean;
   geoVersion: number;
   cityNames: string[];
   recentEvents: SimEvent[];
@@ -60,7 +64,7 @@ export class SimClient {
     status: 'idle', progress: '', error: null, world: null, terrain: null, worldId: null, year: 0,
     layer: 'political', climateMode: 'temperature', cultureMode: 'culture', hoverTile: -1, selectedProvince: -1,
     theme: (localStorage.getItem('civ:theme') as 'dark' | 'light') || 'dark', leftOpen: true, rightOpen: true, dialog: null, toast: null,
-    startYear: 0, view: null, civs: [], cultures: [], cityNames: [], religions: [], wars: [], tradeLinks: [], epidemics: [], interventions: [], overseerOpen: false, geoVersion: 0, recentEvents: [], notifications: [], speed: 0,
+    startYear: 0, view: null, civs: [], cultures: [], cityNames: [], religions: [], wars: [], tradeLinks: [], epidemics: [], interventions: [], overseerOpen: false, playback: null, statsOpen: false, historyPlaying: false, geoVersion: 0, recentEvents: [], notifications: [], speed: 0,
     autoPause: localStorage.getItem('civ:autopause') === '1', selectedCiv: -1, focus: null,
   });
   private lastAutosave = Date.now();
@@ -87,7 +91,7 @@ export class SimClient {
       case 'ready':
         if (m.fresh) setTimeout(() => this.autosave(), 50);
         this.store.set({ status: 'ready', world: m.world, terrain: m.terrain, worldId: m.worldId, year: m.year, startYear: m.startYear, progress: '',
-          selectedProvince: -1, selectedCiv: -1, recentEvents: [], notifications: [], speed: 0, cityNames: [], cultures: [], religions: [], wars: [], tradeLinks: [], epidemics: [], interventions: [], layer: 'political' });
+          selectedProvince: -1, selectedCiv: -1, recentEvents: [], notifications: [], speed: 0, cityNames: [], cultures: [], religions: [], wars: [], tradeLinks: [], epidemics: [], interventions: [], playback: null, layer: 'political' });
         break;
       case 'view': {
         const v = m.view;
@@ -131,8 +135,8 @@ export class SimClient {
     }
   }
 
-  setSpeed(speed: Speed) { this.send({ type: 'speed', speed }); this.store.set({ speed }); if (speed === 0) this.autosave(); }
-  advance(years: number) { this.send({ type: 'advance', years }); }
+  setSpeed(speed: Speed) { if (speed > 0 && this.store.get().playback) this.endPlayback(); this.send({ type: 'speed', speed }); this.store.set({ speed }); if (speed === 0) this.autosave(); }
+  advance(years: number) { if (this.store.get().playback) this.endPlayback(); this.send({ type: 'advance', years }); }
   setAutoPause(enabled: boolean) { this.send({ type: 'autopause', enabled }); localStorage.setItem('civ:autopause', enabled ? '1' : '0'); this.store.set({ autoPause: enabled }); }
   query<T>(q: Query): Promise<T> {
     const id = ++this.reqId;
@@ -151,6 +155,43 @@ export class SimClient {
     this.store.set({ toast: res.message });
     return res;
   }
+  private snapCache = new Map<number, Snapshot>();
+  private snapWorld: string | null = null;
+  private playTimer: ReturnType<typeof setInterval> | null = null;
+  /** Show the borders as they were in a given year (snapped to the decade snapshot at or before it). */
+  async showYear(year: number) {
+    const st = this.store.get();
+    if (!st.world) return;
+    if (this.snapWorld !== st.worldId) { this.snapCache.clear(); this.snapWorld = st.worldId; }
+    if (year >= st.year) { this.endPlayback(); return; }
+    if (st.speed > 0) this.setSpeed(0);
+    const key = Math.floor(year / 10) * 10;
+    let snap = this.snapCache.get(key);
+    if (!snap) {
+      const r = await this.query<Snapshot | null>({ kind: 'snapshot', year });
+      if (!r) return;
+      snap = r; this.snapCache.set(key, snap);
+    }
+    this.store.set({ playback: snap });
+  }
+  endPlayback() { this.stopHistory(); this.store.set({ playback: null }); }
+  /** Animate the borders from the current playback year (or the start) to the present, a decade per frame. */
+  playHistory(yearsPerSecond = 80) {
+    this.stopHistory();
+    const st = this.store.get();
+    let y = st.playback ? st.playback.year : st.startYear;
+    if (y >= st.year - 10) y = st.startYear;
+    const step = Math.max(10, Math.round(yearsPerSecond / 8));
+    void this.showYear(y);
+    this.playTimer = setInterval(() => {
+      y += step;
+      if (y >= this.store.get().year) { this.endPlayback(); return; }
+      void this.showYear(y);
+    }, 125);
+    this.store.set({ historyPlaying: true });
+  }
+  stopHistory() { if (this.playTimer) { clearInterval(this.playTimer); this.playTimer = null; } this.store.set({ historyPlaying: false }); }
+
   focusProvince(p: number, zoom?: number) {
     const w = this.store.get().world; if (!w || p < 0) return;
     const g = w.provinces[p];

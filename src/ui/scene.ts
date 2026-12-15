@@ -77,6 +77,37 @@ function tradeRoutes(st: AppState): RouteLine[] {
   return out;
 }
 
+/** Civilisation names placed at the area-weighted centre of their territory. */
+function stateLabels(st: AppState, owner: Int16Array): MapLabel[] {
+  const w = st.world!;
+  const labels: MapLabel[] = [];
+  const acc = new Map<number, { x: number; y: number; n: number; ax: number }>();
+  for (let p = 0; p < owner.length; p++) {
+    const o = owner[p]; if (o < 0) continue;
+    const g = w.provinces[p];
+    let a = acc.get(o);
+    if (!a) acc.set(o, (a = { x: 0, y: 0, n: 0, ax: g.cx }));
+    a.x += (a.ax + wrapDx(a.ax, g.cx, w.W)) * g.tileCount; a.y += g.cy * g.tileCount; a.n += g.tileCount;
+  }
+  for (const [o, a] of acc) {
+    const civ = st.civs[o]; if (!civ) continue;
+    labels.push({ x: a.x / a.n + 0.5, y: a.y / a.n + 0.5, text: civ.name, size: Math.max(0.9, Math.min(7, Math.sqrt(a.n) * 0.26)), color: 'rgba(255,250,238,0.92)' });
+  }
+  return labels;
+}
+
+/** Historical playback: the political map as it was at a past snapshot (borders and names only). */
+function playbackScene(st: AppState, sc: MapScene): MapScene {
+  const w = st.world!, snap = st.playback!;
+  const civColors = st.civs.map((c) => hexToRgb(c.color));
+  const c = cached('playback', `${snap.year}:${st.worldId}`, () => provinceOverlay(w, (p) => (snap.owner[p] >= 0 && civColors[snap.owner[p]] ? civColors[snap.owner[p]] : null), 0.55));
+  sc.overlay = c.overlay; sc.overlayVersion = c.version;
+  sc.owners = snap.owner;
+  sc.ownerColors = st.civs.map((x) => x.color);
+  sc.labels = stateLabels(st, snap.owner);
+  return sc;
+}
+
 /** Build the map scene for the current layer from the latest simulation view. */
 export function buildScene(st: AppState, hoverTile: number): MapScene {
   const sc = emptyScene();
@@ -86,6 +117,7 @@ export function buildScene(st: AppState, hoverTile: number): MapScene {
   sc.selectedCiv = st.selectedCiv;
   sc.hoverProvince = hoverTile >= 0 ? w.provinceOf[hoverTile] : -1;
   sc.showRivers = true;
+  if (st.playback) return playbackScene(st, sc);
   const layer = st.layer;
   const P = w.provinces.length;
 
@@ -182,22 +214,7 @@ export function buildScene(st: AppState, hoverTile: number): MapScene {
     cities.sort((a, b) => Number(b.capital) - Number(a.capital) || b.pop - a.pop);
     sc.cities = cities.slice(0, 400);
 
-    if (layer === 'political') {
-      const labels: MapLabel[] = [];
-      const acc = new Map<number, { x: number; y: number; n: number; ax: number }>();
-      for (let p = 0; p < P; p++) {
-        const o = v.owner[p]; if (o < 0) continue;
-        const g = w.provinces[p];
-        let a = acc.get(o);
-        if (!a) acc.set(o, (a = { x: 0, y: 0, n: 0, ax: g.cx }));
-        a.x += (a.ax + wrapDx(a.ax, g.cx, w.W)) * g.tileCount; a.y += g.cy * g.tileCount; a.n += g.tileCount;
-      }
-      for (const [o, a] of acc) {
-        const civ = st.civs[o];
-        labels.push({ x: a.x / a.n + 0.5, y: a.y / a.n + 0.5, text: civ.name, size: Math.max(0.9, Math.min(7, Math.sqrt(a.n) * 0.26)), color: 'rgba(255,250,238,0.92)' });
-      }
-      sc.labels = labels;
-    }
+    if (layer === 'political') sc.labels = stateLabels(st, v.owner);
   }
   return sc;
 }

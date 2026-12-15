@@ -10,8 +10,8 @@
 | 4. International relations: trade, diplomacy, alliances, war, fragmentation, successor states | **Done** |
 | 5. Advanced simulation: diffusion, climate change, disasters, environment, demography | **Done** |
 | 6. God-mode interventions + intervention history | **Done** |
-| 7. Visualisation & polish: all map layers, timeline, historical playback, statistics, comparison | Next |
-| 8. Testing & balancing over thousands of years | Planned |
+| 7. Visualisation & polish: all map layers, timeline, historical playback, statistics, comparison | **Done** |
+| 8. Testing & balancing over thousands of years | Next |
 
 ## Architecture
 
@@ -45,7 +45,8 @@ src/
     MapRenderer.ts       camera, wrap-around drawing, overlays, borders, markers, labels
     overlays.ts/colors.ts thematic layer colouring
   storage/               IndexedDB saves + portable export/import (gzip JSON with base64 typed arrays)
-  ui/                    React components; client.ts bridges UI ↔ worker; Overseer.tsx is the god-mode console
+  ui/                    React components; client.ts bridges UI ↔ worker; Overseer.tsx is the god-mode console,
+                         Timeline.tsx the event history and map playback, Statistics.tsx world statistics and comparison
 scripts/                 headless tools (world preview PNGs, long-run simulation tests)
 ```
 
@@ -72,5 +73,5 @@ Key decisions:
 
 ## Next priorities
 
-Phase 7: a full historical timeline with filters and jump-to-date, map playback of borders by date (from the
-decade snapshots), a world statistics page with comparison of civilisations, and interface polish.
+Phase 8: long-run balancing and tests over thousands of years: the agricultural share of advanced states (see
+Known issues), technology pacing between seeds, war length, and performance on large and huge maps.

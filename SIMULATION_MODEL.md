@@ -311,6 +311,15 @@ Overseer › History tab and emitted as an `intervention` event.
 Simplification: interventions act instantly at the year boundary; there are no agents, miracles or prophecies inside
 the world that "explain" them, and states do not react to the overseer as a being.
 
+## 20. History records
+- **Border snapshots**: every 10 years the owner of every region is stored (about 2 KB per snapshot on a medium map,
+  1.3 MB for 7,000 years). Map playback shows the latest snapshot at or before the chosen year, so it has decade
+  resolution, and it shows borders and state names only: population, cities, wars and other layers are not kept
+  for past years.
+- **Statistics**: world and per-civilisation series are sampled every 5 years (section on statistics above); the
+  statistics page and the civilisation comparison read these series.
+- **Events**: at most 6,000 events are kept; when the log is full, minor events are dropped first.
+
 ## Assumptions & limitations (so far)
 - Economies are open only through trade links; there is no explicit commodity market or prices other than food.
 - Wars are fought between states only; there are no independent armies, sieges or naval battles as separate units.
