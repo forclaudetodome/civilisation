@@ -1,5 +1,5 @@
 import type { World, WorldSettings } from './types';
-import type { Civ, Religion, SimEvent, WorldSeries } from './state';
+import type { Battle, Civ, Relation, Religion, SimEvent, TradeLink, War, WorldSeries } from './state';
 
 export type Speed = 0 | 1 | 2 | 3 | 4; // paused, normal, fast, very fast, max
 export const SPEED_YEARS_PER_SEC = [0, 1, 5, 20, Infinity];
@@ -16,6 +16,11 @@ export interface ViewUpdate {
   foodPC: Float32Array;
   religion: Int16Array;
   gdp: Float32Array;
+  controller: Int16Array;
+  /** Sent when they change. */
+  wars?: War[];
+  tradeLinks?: TradeLink[];
+  battles: Battle[];       // last 10 years
   civs: CivSummary[];
   cultures?: { id: number; name: string; color: string; parent: number }[];
   religions?: Religion[];
@@ -49,5 +54,5 @@ export type FromWorker =
   | { type: 'progress'; label: string }
   | { type: 'error'; message: string };
 
-export type CivDetail = Civ;
+export type CivDetail = Civ & { eventList: SimEvent[]; relations: { other: number; rel: Relation }[] };
 export type SeriesResult = WorldSeries;

@@ -29,6 +29,8 @@ export interface ProvState {
   religion: Int16Array;     // religion id, -1 = folk/animist traditions
   capital: Float32Array;    // physical capital stock ($)
   gdp: Float32Array;        // output last year ($)
+  controller: Int16Array;   // occupying civ during a war, -1 = controlled by its owner
+  colony: Uint8Array;       // 1 = overseas colony of its owner
 }
 
 export interface Culture {
@@ -118,6 +120,12 @@ export interface Civ {
   military: number;        // military strength index
   milStock: number;        // accumulated military capital
   policy: Policy;
+  // international
+  overlord: number;        // civ this one is a vassal of, -1 none
+  tradeVolume: number;     // $ of trade per year with all partners
+  tradeGain: number;       // productivity gain from trade (0..0.25)
+  atWar: number;           // number of active wars
+  colonies: number;        // overseas colonial regions held
   fx: Fx;
   resources: number[];     // accessible resource amounts by Res
 }
@@ -137,6 +145,32 @@ export interface SimEvent {
 
 export interface WorldSeries { year: number[]; pop: number[]; civs: number[]; urban: number[]; farming: number[]; gdp: number[]; tech: number[]; wars: number[]; tradeLinks: number[]; religions: number[]; }
 
+/** Bilateral relation between two civilisations (key "a:b" with a < b). */
+export interface Relation {
+  opinion: number;         // -1 hostile .. +1 friendly (symmetric)
+  alliance: boolean;
+  since: number;           // year the alliance formed
+  truceUntil: number;      // no war before this year
+  lastWar: number;         // year their last war ended (or -1e9)
+}
+
+export type WarCause = 'conquest' | 'religious' | 'independence' | 'civil' | 'colonial' | 'liberation';
+export interface War {
+  id: number;
+  name: string;
+  cause: WarCause;
+  attackers: number[];     // [0] leads
+  defenders: number[];     // [0] leads
+  start: number;
+  end: number | null;
+  score: number;           // -1..1, positive favours the attackers
+  battles: number;
+  casualties: number;
+  outcome: string;
+}
+export interface TradeLink { a: number; b: number; volume: number; sea: boolean; }
+export interface Battle { year: number; province: number; war: number; attackerWon: boolean; size: number; }
+
 export interface SimState {
   version: number;
   worldId: string;
@@ -153,6 +187,10 @@ export interface SimState {
   nextEventId: number;
   ownerSnapshots: { year: number; owner: Int16Array }[];
   series: WorldSeries;
+  relations: Record<string, Relation>;
+  wars: War[];
+  tradeLinks: TradeLink[];
+  battles: Battle[];        // recent battles (last ~30 years) for the map
 }
 
 export function emptyProvState(P: number): ProvState {
@@ -164,6 +202,7 @@ export function emptyProvState(P: number): ProvState {
     births: new Float32Array(P), deaths: new Float32Array(P), migration: new Float32Array(P),
     settled: new Int32Array(P).fill(-2147483648), droughtYears: new Uint8Array(P),
     religion: new Int16Array(P).fill(-1), capital: new Float32Array(P), gdp: new Float32Array(P),
+    controller: new Int16Array(P).fill(-1), colony: new Uint8Array(P),
   };
 }
 
@@ -181,5 +220,6 @@ export function baseState(settings: WorldSettings, world?: World): SimState {
     cultures: [], religions: [], civs: [], events: [], nextEventId: 1,
     ownerSnapshots: [],
     series: { year: [], pop: [], civs: [], urban: [], farming: [], gdp: [], tech: [], wars: [], tradeLinks: [], religions: [] },
+    relations: {}, wars: [], tradeLinks: [], battles: [],
   };
 }

@@ -10,6 +10,9 @@ import { economySystem } from './systems/economy';
 import { technologySystem } from './systems/technology';
 import { religionSystem } from './systems/religion';
 import { politicsSystem } from './systems/politics';
+import { diplomacySystem, tradeSystem } from './systems/relations';
+import { warDeclarations, warSystem } from './systems/war';
+import { colonisationSystem, fragmentationSystem } from './systems/fragmentation';
 
 export const SNAPSHOT_EVERY = 10;
 export const SERIES_EVERY = 5;
@@ -25,11 +28,17 @@ export function stepYear(s: SimState): SimEvent[] {
   migrationSystem(ctx);
   societySystem(ctx);
   expansionSystem(ctx);
+  colonisationSystem(ctx);
   statsSystem(ctx, false);
   economySystem(ctx);
   technologySystem(ctx);
+  tradeSystem(ctx);
+  diplomacySystem(ctx);
   religionSystem(ctx);
   politicsSystem(ctx);
+  warDeclarations(ctx);
+  warSystem(ctx);
+  fragmentationSystem(ctx);
   if (s.year % 10 === 0) { cultureDivergence(ctx); assimilation(ctx); }
   statsSystem(ctx, s.year % SERIES_EVERY === 0);
   polityMaintenance(ctx);

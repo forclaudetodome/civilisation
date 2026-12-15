@@ -108,6 +108,9 @@ export function createScenario(settings: WorldSettings): SimState {
     for (const c of s.civs) { c.events = []; c.series = { year: [], pop: [], territory: [], gdp: [], tech: [], stability: [], military: [] }; c.founded = Math.min(c.founded, y0); c.govHistory = [{ year: y0, gov: c.government }]; c.govSince = y0 - 30; }
     s.series = { year: [], pop: [], civs: [], urban: [], farming: [], gdp: [], tech: [], wars: [], tradeLinks: [], religions: [] };
     s.ownerSnapshots = [];
+    // wars, alliances and battles of the warm-up are not part of the record
+    s.wars = []; s.battles = []; s.relations = {}; s.prov.controller.fill(-1);
+    for (const c of s.civs) { c.atWar = 0; c.warExhaustion = 0; c.overlord = -1; }
     ctx.rng = new Rng(s.rng);
   }
   statsSystem(ctx, true);

@@ -4,7 +4,7 @@ import type { Ctx } from '../context';
 /** Recompute per-civilisation aggregates; sample history series and border snapshots. */
 export function statsSystem(ctx: Ctx, record: boolean) {
   const s = ctx.s, pr = s.prov, geo = s.world.provinces;
-  for (const c of s.civs) { c.pop = 0; c.provinces = 0; c.area = 0; c.urban = 0; }
+  for (const c of s.civs) { c.pop = 0; c.provinces = 0; c.area = 0; c.urban = 0; c.colonies = 0; }
   let wpop = 0, wurban = 0, wfarm = 0;
   for (let p = 0; p < geo.length; p++) {
     const pop = pr.pop[p];
@@ -12,7 +12,7 @@ export function statsSystem(ctx: Ctx, record: boolean) {
     const o = pr.owner[p];
     if (o < 0) continue;
     const c = s.civs[o];
-    c.pop += pop; c.provinces++; c.area += geo[p].tileCount; c.urban += pop * pr.urban[p];
+    c.pop += pop; c.provinces++; c.colonies += pr.colony[p]; c.area += geo[p].tileCount; c.urban += pop * pr.urban[p];
   }
   for (const c of s.civs) {
     if (!c.alive) continue;
@@ -28,8 +28,8 @@ export function statsSystem(ctx: Ctx, record: boolean) {
   for (let p = 0; p < geo.length; p++) gdp += pr.gdp[p];
   for (const c of s.civs) if (c.alive) { tech += techLevel(c.techs, c.era) * c.pop; tp += c.pop; }
   S.gdp.push(gdp); S.tech.push(tp > 0 ? tech / tp : 0);
-  S.wars.push(((s as any).wars?.filter?.((w: any) => !w.ended).length) ?? 0);
-  S.tradeLinks.push(((s as any).trade?.length) ?? 0);
+  S.wars.push(s.wars.filter((w) => w.end === null).length);
+  S.tradeLinks.push(s.tradeLinks.length);
   S.religions.push(new Set(Array.from(pr.religion).filter((r) => r >= 0)).size);
   for (const c of s.civs) {
     if (!c.alive) continue;

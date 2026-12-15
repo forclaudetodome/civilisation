@@ -49,7 +49,8 @@ short sea crossings (≤ 7 tiles of water) for later maritime contact.
 
 ## 2. Time
 One simulation step is one year. Systems run in a fixed order each year: demography → migration →
-agriculture & settlement → expansion → economy → technology → religion → politics → culture (every decade)
+agriculture & settlement → expansion → colonisation → economy → technology → trade (every 5 years) →
+diplomacy → religion → politics → war declarations → battles & peace → fragmentation → culture (every decade)
 → statistics (recorded every 5 years) → polity upkeep → border snapshot (every 10 years). The simulation runs in a
 Web Worker; speed settings run 1, 5, 20 or as many years per second as the machine allows, and the map
 is redrawn from snapshots at most ~25 times per second, independent of the simulation rate.
@@ -72,7 +73,7 @@ everyone must farm (a Malthusian trap); with spare land or better tools, the agr
 States pool part of their food between regions (more with infrastructure).
 
 **Vital rates.**
-- Births: `b = 0.045 × clamp(0.55 + 0.45·food, 0.4, 1.05) × (1 − 0.75·t)`, where the demographic transition
+- Births: `b = 0.045 × clamp(0.55 + 0.45·food, 0.4, 1.05) × (1 − 0.7·t)`, where the demographic transition
   `t = 0.35·min(1, schooling/8) + 0.3·min(1, urban/0.6) + 0.35·wealth + 0.6·birth control` (capped at 1).
   Education, cities, wealth and contraception therefore lower fertility, as in the historical transition.
 - Life expectancy `LE = 20 + 65·health`; base deaths `= (1/LE)·(0.55 + 0.45·b/0.045)` (younger populations have
@@ -178,12 +179,69 @@ Iron Age on, several organised religions. Stateless peoples fill the rest. The w
 economies and institutions settle, after which the record starts. Starting conditions, not scripts: what happens
 after the first year is up to the simulation.
 
+## 11. Trade
+Every five years a gravity model links civilisations that share a border or a short sea link, and ocean-going
+civilisations (navigation ≥ 40) with ports within twice their range:
+`volume = 0.04·√(GDP_a·GDP_b) · policy_a · policy_b · √(transport_a·transport_b) · (1 + 0.5·opinion) / (1 + d/15)`
+(d/40 by sea; policy open 1.3, normal 1, closed 0.15; no trade between enemies). Each civilisation keeps its six
+strongest links. Trade raises productivity by `min(25%, 0.6·trade/GDP)`, grows the trade sector, carries technology
+(contact weight up to 0.3) and gives access to partners' resources.
+
+## 12. Diplomacy and alliances
+Each pair of civilisations in contact has an opinion (−1..1) that drifts every five years towards:
+`0.05 + 0.25·same culture + 0.2·same faith − 0.2·(1 − tolerance)·different organised faiths − min(0.3, 0.03·shared border)
++ min(0.3, 3·trade/smaller GDP) + 0.15·allied − 0.5·e^(−years since last war/60) + 0.15·both free regimes
+− 0.2·mean militarism − 0.1·overlord/vassal`, plus noise. Pairs above 0.4 may ally (at most four allies each);
+alliances lapse below 0.1. Vassals pay 15% of their revenue as tribute, follow their overlord into war and may be
+absorbed peacefully after 50 years if they share its culture and like it.
+
+## 13. War
+- **Declaration**: a stable (> 0.3), unexhausted state at peace considers war with probability
+  `0.03·(0.6·government militarism + 0.4·culture militarism)` a year. It targets a neighbour it dislikes
+  (opinion < −0.05), with no alliance or truce, that its side (allies at 60%, vassals, overlord) outmatches by 25%.
+  Targets are valued by population, dislike, strength ratio and length of the border; another faith makes war
+  likelier and may make it a holy war. Allies and vassals of both leaders join.
+- **Fronts and battles**: fronts are adjacent regions held by opposite sides (sea links when there is no land front).
+  Each year 1–4 battles are fought; the stronger side more often attacks. Each battle compares side strength (military
+  index × (1 − 0.5·exhaustion)) × a random factor 0.5–1.5, with the defender multiplied by
+  `1 + 1.5·max(0, elevation − 0.25) + 0.3·capital + 0.2·infrastructure`. The winner occupies the region. Battles kill
+  about 1% of the two regions' people (twice that from the Industrial era on), devastate them and destroy 3–7% of
+  each side's military capital. Occupied regions produce 40% less.
+- **Exhaustion** grows by 2% a year plus casualties and occupation, and decays by 7% a year in peace. It lowers
+  satisfaction and stability.
+- **Score** = share of the defenders' population under occupation − share of the attackers'.
+- **Peace**: losing the leader's capital with a score beyond ±0.25 is capitulation. Otherwise, after two years, peace
+  comes with probability `min(0.6, 0.03 + 0.25·max exhaustion + 0.4·|score|)` (+0.2 without fronts). A score beyond
+  ±0.08 lets the winners keep the regions they occupy; capitulation also annexes a small loser (≤ 3 regions or under 8%
+  of the winner's population) or makes it a vassal. Then a 25-year truce, worse opinion, and the alliance (if any) ends.
+
+## 14. Fragmentation, successor states and colonies
+- **Secession**: a state of 6+ regions with stability below 0.4 may lose a cluster of 10–30% of its regions each year
+  with probability `0.012·(0.4 − stability)/0.4·(1 + overextension)`. The seed is a region far from the capital, of another
+  culture, or overseas; the cluster grows through neighbouring regions (of the same culture if the seed is foreign).
+  The new state inherits technology and part of the treasury and army. It leaves peacefully if the parent is very weak
+  or busy (stability < 0.15, already at war, or 25% chance), otherwise it fights a war of independence. If the rebels
+  lose, their land returns.
+- **Collapse**: a state of 12+ regions below 0.13 stability can shatter (6% a year) into 2–6 successor states grouped
+  around far-apart regions; the core around the capital remains.
+- **Civil war**: a revolution in a state of 10+ regions becomes a civil war 40% of the time; the far half of the country
+  keeps the old government. Capitulation of either side reunites the country; otherwise the partition stands.
+- **Vassal revolts**: a vassal with over 70% of its overlord's strength and a negative opinion may rise (3% a year).
+- **Colonisation**: from the Renaissance, states with ocean-going ships (navigation ≥ 40) and stability above 0.35 claim
+  an unclaimed coastal region overseas (8% chance a year, within navigation range of one of their ports, preferring
+  fertile land and minerals, avoiding dense native populations), and settlers follow. Colonies count 30% towards
+  administrative load and spread like any territory. From the Early Modern era colonies of over 300,000 people
+  (grouped by landmass) may gain independence; the rate rises fivefold from the Modern era (decolonisation). Free
+  regimes grant independence peacefully half the time.
+- **Migration** across borders is halved under normal policy and cut to 12% under restricted policy.
+
 ## Assumptions & limitations (so far)
-- Wars, trade networks, diplomacy, fragmentation and colonisation arrive in Phase 4. Until then civilisations only
-  grow by peaceful expansion into unclaimed land, and the number of civilisations never falls.
-- Economies are closed apart from resource access through contacts and technology diffusion.
+- Economies are open only through trade links; there is no explicit commodity market or prices other than food.
+- Wars are fought between states only; there are no independent armies, sieges or naval battles as separate units.
+- Technologically advanced states can still be at their food carrying capacity far into the future, holding the
+  agricultural share near 60% (to be balanced in Phase 8).
 - Monetary values are in constant international dollars; there is no inflation, money or prices other than food.
 - Technology pacing varies a lot between seeds (Industrial era between about 100 BCE and 1400 CE in Dawn runs).
-- After the demographic transition some modern populations shrink over centuries; this is plausible but not yet tuned.
+
 - The planet is a cylinder (wraps east–west, not over the poles); there are no seasons, only annual means.
 - Plate motion is a static snapshot; there is no erosion simulation beyond noise and drainage.

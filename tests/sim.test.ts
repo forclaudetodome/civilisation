@@ -42,3 +42,19 @@ describe('simulation', () => {
     expect(Math.max(...s.civs.filter((c) => c.alive).map((c) => c.techScore))).toBeGreaterThan(before);
   });
 });
+
+describe('international relations', () => {
+  it('wars are declared and settled, and borders stay consistent', () => {
+    const s = run('wars-test', 'medieval', 300);
+    expect(s.wars.length).toBeGreaterThan(0);
+    expect(s.wars.some((w) => w.end !== null)).toBe(true);
+    expect(s.tradeLinks.length).toBeGreaterThan(0);
+    for (let p = 0; p < s.prov.owner.length; p++) {
+      const o = s.prov.owner[p];
+      if (o >= 0) expect(s.civs[o].alive).toBe(true);
+      const c = s.prov.controller[p];
+      if (c >= 0) expect(s.wars.some((w) => w.end === null && (w.attackers.includes(c) || w.defenders.includes(c)))).toBe(true);
+    }
+    for (const c of s.civs) if (c.alive) { expect(Number.isFinite(c.stability)).toBe(true); expect(c.atWar).toBe(s.wars.filter((w) => w.end === null && (w.attackers.includes(c.id) || w.defenders.includes(c.id))).length); }
+  });
+});

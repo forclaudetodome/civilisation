@@ -28,6 +28,11 @@ export function migrationSystem(ctx: Ctx) {
     if (d <= 0.05) return;
     const spare = pr.capacity[j] - pr.pop[j] - delta[j];
     if (spare <= 0) return;
+    const oi = pr.owner[i], oj = pr.owner[j];
+    if (oj >= 0 && oi !== oj) {
+      const pol = s.civs[oj].policy.migration;
+      share *= pol === 'open' ? 1 : pol === 'normal' ? 0.5 : 0.12;
+    }
     let m = 0.01 * pr.pop[i] * Math.min(1, d) * share;
     m = Math.min(m, spare * 0.25, pr.pop[i] * 0.05);
     if (pr.pop[j] + delta[j] < 1) {

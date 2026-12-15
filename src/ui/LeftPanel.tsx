@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { client, type LayerId } from './client';
 import { useStore } from './store';
-import { Section, Row, Segmented, fmtBig, fmtPct } from './components';
+import { Section, Row, Segmented, fmtBig, fmtPct, fmtYear } from './components';
 import { Flag } from './Flag';
 import { RES_INFO } from '../render/palette';
 import { lerpRGB, rgbStr, SCALE_SEQ, SCALE_TEMP, SCALE_RAIN, SCALE_ECON, SCALE_TECH } from '../render/colors';
@@ -16,6 +16,8 @@ export const LAYERS: { id: LayerId; label: string; needsSim: boolean }[] = [
   { id: 'economy', label: 'Economy', needsSim: true },
   { id: 'technology', label: 'Technology', needsSim: true },
   { id: 'religion', label: 'Religion & culture', needsSim: true },
+  { id: 'trade', label: 'Trade', needsSim: true },
+  { id: 'military', label: 'Military & wars', needsSim: true },
   { id: 'climate', label: 'Climate', needsSim: false },
 ];
 
@@ -29,6 +31,18 @@ function Legend({ stops, left, right }: { stops: [number, number, number][]; lef
   );
 }
 
+/** War score bar: the left (attackers) side grows as the score favours them. */
+export function WarScore({ score }: { score: number }) {
+  const f = Math.max(0, Math.min(1, (score + 1) / 2));
+  return (
+    <span className="flex-1 h-1.5 rounded-full overflow-hidden flex bg-panel-2" title={`War score ${score >= 0 ? '+' : ''}${Math.round(score * 100)}`}>
+      <span style={{ width: `${f * 100}%`, background: 'var(--c-accent)' }} />
+      <span className="w-[2px] bg-[var(--c-panel)]" />
+      <span className="flex-1" style={{ background: 'var(--c-ink-3)' }} />
+    </span>
+  );
+}
+
 export function LeftPanel() {
   const world = useStore(client.store, (s) => s.world)!;
   const view = useStore(client.store, (s) => s.view);
@@ -38,6 +52,9 @@ export function LeftPanel() {
   const cultureMode = useStore(client.store, (s) => s.cultureMode);
   const religions = useStore(client.store, (s) => s.religions);
   const cultures = useStore(client.store, (s) => s.cultures);
+  const wars = useStore(client.store, (s) => s.wars);
+  const tradeLinks = useStore(client.store, (s) => s.tradeLinks);
+  const activeWars = useMemo(() => wars.filter((w) => w.end === null), [wars]);
   const selectedCiv = useStore(client.store, (s) => s.selectedCiv);
   const [q, setQ] = useState('');
   const [showDead, setShowDead] = useState(false);
@@ -70,6 +87,8 @@ export function LeftPanel() {
             <Row label="Urban" value={fmtPct(totals.urban, 1)} />
             <Row label="World output" value={'$' + fmtBig(totals.gdp)} />
             <Row label="Living religions" value={totals.faithCount} />
+            <Row label="Wars under way" value={activeWars.length} />
+            <Row label="Trade links" value={tradeLinks.length} />
             <Row label="Inhabited regions" value={`${totals.inhabited} / ${world.provinces.length}`} />
           </>}
           <Row label="Seed" value={<span className="font-mono text-[11px]">{world.settings.seed}</span>} />
@@ -109,6 +128,17 @@ export function LeftPanel() {
               </div>
             </div>
           )}
+          {layer === 'trade' && (
+            <div className="mt-2 text-[11.5px] text-ink-2 space-y-1">
+              <div className="flex items-center gap-2"><span className="w-6 h-[3px] rounded" style={{ background: 'rgba(255,214,120,0.9)' }} />Overland and coastal trade</div>
+              <div className="flex items-center gap-2"><span className="w-6 border-t-2 border-dashed" style={{ borderColor: 'rgba(120,200,255,0.9)' }} />Ocean trade</div>
+              <div className="text-ink-3">Lines join capitals; thicker lines carry more trade.</div>
+            </div>
+          )}
+          {layer === 'military' && <>
+            <Legend stops={SCALE_SEQ} left="Weak" right="Strongest army" />
+            <div className="text-[11px] text-ink-3 mt-1">Red dashed lines are front lines, hatching is occupied land, crosses are recent battles.</div>
+          </>}
           {layer === 'population' && <Legend stops={SCALE_SEQ} left="0.01 / km²" right="1,000 / km²" />}
           {layer === 'resources' && (
             <div className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1">
@@ -118,6 +148,26 @@ export function LeftPanel() {
             </div>
           )}
         </Section>
+        {activeWars.length > 0 && (
+          <Section title={`Wars · ${activeWars.length}`}>
+            <div className="space-y-2">
+              {activeWars.map((w) => {
+                const a = civs[w.attackers[0]], d = civs[w.defenders[0]];
+                return (
+                  <button key={w.id} className="w-full text-left rounded-md px-1.5 py-1 hover:bg-panel-2" onClick={() => { client.store.set({ selectedCiv: d.id, rightOpen: true }); client.focusProvince(d.capital); }}>
+                    <div className="text-[12px] font-semibold leading-tight">{w.name}</div>
+                    <div className="flex items-center gap-1.5 mt-1 text-[11px]">
+                      <Flag flag={a.flag} size={16} /><span className="truncate max-w-[70px]">{a.name}</span>
+                      <WarScore score={w.score} />
+                      <span className="truncate max-w-[70px] text-right">{d.name}</span><Flag flag={d.flag} size={16} />
+                    </div>
+                    <div className="text-[10.5px] text-ink-3 mt-0.5">Since {fmtYear(w.start)} · {w.battles} battle{w.battles === 1 ? "" : "s"}{w.attackers.length + w.defenders.length > 2 ? ` · ${w.attackers.length + w.defenders.length} states` : ''}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </Section>
+        )}
         <Section title={`Civilisations · ${alive}`}>
           <input className="input mb-2" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
           {list.length === 0 && <div className="text-ink-3 text-[12px] py-2">{civs.length ? 'No matches.' : 'No civilisations yet. They will emerge from settled farming peoples.'}</div>}

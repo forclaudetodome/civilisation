@@ -46,6 +46,7 @@ export function createCiv(ctx: Ctx, capital: number, opts: { government?: GovTyp
     gdp: 0, gdpPrev: 0, gdpGrowth: 0, gdpPC: 0, sectors: [0, 0, 0, 0, 0, 0, 0, 0], agShare: 0.9, unemployment: 0.02, revenue: 0, treasury: 0,
     livingStd: 0, expectations: 0, inequality: 0.3, military: 0, milStock: 0,
     policy: { tax: 0.05, spend: { ...GOVS[opts.government ?? 'chiefdom'].spend }, migration: 'normal', trade: 'normal', lockedUntil: -1e9 },
+    overlord: -1, tradeVolume: 0, tradeGain: 0, atWar: 0, colonies: 0,
     fx: BASE_FX, resources: new Array(RES_COUNT).fill(0),
   };
   const parent = opts.parent !== undefined && opts.parent >= 0 ? s.civs[opts.parent] : null;
@@ -84,12 +85,13 @@ export function expansionSystem(ctx: Ctx) {
   for (const civ of s.civs) {
     if (!civ.alive) continue;
     const limit = adminLimit(ctx, civ);
-    if (civ.provinces >= limit) continue;
-    const room = 1 - civ.provinces / limit;
+    const load = civ.provinces - 0.7 * civ.colonies;
+    if (load >= limit) continue;
+    const room = 1 - load / limit;
     if (!ctx.rng.chance(0.04 + 0.1 * room)) continue;
     const fx = fxOf(s, civ.id);
     const cap = geo[civ.capital];
-    let best = -1, bestScore = 0;
+    let best = -1, bestScore = 0, from = -1;
     const seen = new Set<number>();
     for (let p = 0; p < pr.owner.length; p++) {
       if (pr.owner[p] !== civ.id) continue;
@@ -105,11 +107,12 @@ export function expansionSystem(ctx: Ctx) {
         // well-organised farming tribes resist absorption more than foragers
         const resist = 1 + pr.farming[n] * Math.min(3, pr.pop[n] / 20000);
         const score = (pr.capacity[n] * 0.02 + pr.pop[n] + 200) * kin / (resist * (4 + d * d * 0.05));
-        if (score > bestScore) { bestScore = score; best = n; }
+        if (score > bestScore) { bestScore = score; best = n; from = p; }
       }
     }
     if (best >= 0) {
       pr.owner[best] = civ.id;
+      pr.colony[best] = pr.colony[from];
       if (pr.culture[best] < 0) pr.culture[best] = civ.culture;
       if (pr.pop[best] > 2000) ensureCityName(ctx, best);
     }
