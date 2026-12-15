@@ -13,6 +13,7 @@ let lastCultureCount = -1;
 let lastReligionCount = -1;
 let lastWarKey = '';
 let lastTradeKey = '';
+let lastEpiKey = '';
 let lastNamesKey = '';
 let yearAcc = 0;
 let lastTick = 0;
@@ -26,7 +27,7 @@ function sendReady(fresh: boolean) {
   if (!state) return;
   const terrain = renderTerrain(state.world);
   post({ type: 'ready', world: state.world, terrain, worldId: state.worldId, year: state.year, startYear: state.startYear, fresh }, [terrain.data.buffer]);
-  lastCultureCount = -1; lastReligionCount = -1; lastWarKey = ''; lastTradeKey = ''; lastNamesKey = ''; pending = [];
+  lastCultureCount = -1; lastReligionCount = -1; lastWarKey = ''; lastTradeKey = ''; lastEpiKey = ''; lastNamesKey = ''; pending = [];
   postView();
 }
 
@@ -40,6 +41,9 @@ function postView() {
     farming: pr.farming.slice(), urban: pr.urban.slice(), culture: pr.culture.slice(), foodPC: pr.foodPC.slice(),
     religion: pr.religion.slice(), gdp: pr.gdp.slice(), controller: pr.controller.slice(),
     battles: s.battles.filter((b) => b.year > s.year - 10),
+    degradation: pr.degradation.slice(), pollution: pr.pollution.slice(), infected: pr.infected.slice(),
+    climate: { ...s.climate, phases: [...s.climate.phases] as [number, number, number] },
+    disasters: s.disasters.filter((d) => d.year > s.year - 10),
     civs: s.civs.map(({ series: _s, events: _e, ...rest }) => rest),
     events: pending,
     speed,
@@ -54,6 +58,8 @@ function postView() {
   if (wk !== lastWarKey) { lastWarKey = wk; view.wars = s.wars.slice(-300).map((w) => ({ ...w, attackers: w.attackers.slice(), defenders: w.defenders.slice() })); }
   const tk = s.tradeLinks.length + ':' + (s.tradeLinks[0]?.volume ?? 0);
   if (tk !== lastTradeKey) { lastTradeKey = tk; view.tradeLinks = s.tradeLinks.map((t) => ({ ...t })); }
+  const ek = s.epidemics.length + ':' + s.epidemics.reduce((a, e) => a + e.regions + (e.end ?? 0), 0);
+  if (ek !== lastEpiKey) { lastEpiKey = ek; view.epidemics = s.epidemics.map((e) => ({ ...e })); }
   if (s.religions.length !== lastReligionCount) {
     lastReligionCount = s.religions.length;
     view.religions = s.religions.map((r) => ({ ...r }));
@@ -62,7 +68,7 @@ function postView() {
   if (key.split(':')[0] !== lastNamesKey.split(':')[0]) { view.cityNames = s.cityNames.slice(); }
   lastNamesKey = key;
   pending = [];
-  post({ type: 'view', view }, [view.owner.buffer, view.pop.buffer, view.farming.buffer, view.urban.buffer, view.culture.buffer, view.foodPC.buffer, view.religion.buffer, view.gdp.buffer, view.controller.buffer]);
+  post({ type: 'view', view }, [view.owner.buffer, view.pop.buffer, view.farming.buffer, view.urban.buffer, view.culture.buffer, view.foodPC.buffer, view.religion.buffer, view.gdp.buffer, view.controller.buffer, view.degradation.buffer, view.pollution.buffer, view.infected.buffer]);
   lastPost = performance.now();
   dirty = false;
 }

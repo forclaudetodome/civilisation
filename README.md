@@ -58,6 +58,9 @@ IndexedDB and can be exported to / imported from files.
 - **International relations** (Phase 4): trade networks, opinions and alliances, vassals, wars with fronts,
   occupation, battles and peace treaties, secession, collapse into successor states, civil wars, ocean colonisation
   and decolonisation.
+- **Planet** (Phase 5): natural climate variability and greenhouse warming from fossil energy, polar amplification,
+  crop yields and sea level that respond to temperature, droughts, floods, earthquakes, eruptions (big ones cool the
+  world), tropical storms, epidemics that travel along trade routes, soil degradation and industrial pollution.
 - **Interface**: time controls with auto-pause on major events, civilisation list with search, civilisation panel
   (economy, sectors, budget, politics, technology tree, history charts) and region panel, recent-events feed and
   notifications, wars list, foreign relations panel, and all ten map layers (Political, Physical, Population, Resources,

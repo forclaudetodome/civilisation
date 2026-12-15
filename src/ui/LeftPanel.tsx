@@ -4,7 +4,7 @@ import { useStore } from './store';
 import { Section, Row, Segmented, fmtBig, fmtPct, fmtYear } from './components';
 import { Flag } from './Flag';
 import { RES_INFO } from '../render/palette';
-import { lerpRGB, rgbStr, SCALE_SEQ, SCALE_TEMP, SCALE_RAIN, SCALE_ECON, SCALE_TECH } from '../render/colors';
+import { lerpRGB, rgbStr, SCALE_SEQ, SCALE_TEMP, SCALE_RAIN, SCALE_ECON, SCALE_TECH, SCALE_ANOM, SCALE_ENV } from '../render/colors';
 import { ERAS } from '../sim/types';
 import { econRange } from './scene';
 
@@ -54,6 +54,7 @@ export function LeftPanel() {
   const cultures = useStore(client.store, (s) => s.cultures);
   const wars = useStore(client.store, (s) => s.wars);
   const tradeLinks = useStore(client.store, (s) => s.tradeLinks);
+  const epidemics = useStore(client.store, (s) => s.epidemics);
   const activeWars = useMemo(() => wars.filter((w) => w.end === null), [wars]);
   const selectedCiv = useStore(client.store, (s) => s.selectedCiv);
   const [q, setQ] = useState('');
@@ -87,6 +88,9 @@ export function LeftPanel() {
             <Row label="Urban" value={fmtPct(totals.urban, 1)} />
             <Row label="World output" value={'$' + fmtBig(totals.gdp)} />
             <Row label="Living religions" value={totals.faithCount} />
+            <Row label="Global temperature" value={`${view!.climate.anomaly >= 0 ? '+' : '−'}${Math.abs(view!.climate.anomaly).toFixed(2)} °C`} hint="Change from the world's original climate" />
+            <Row label="Atmospheric CO₂" value={`${Math.round(view!.climate.co2)} ppm`} />
+            {view!.climate.seaLevel > 0.01 && <Row label="Sea-level rise" value={`${view!.climate.seaLevel.toFixed(2)} m`} />}
             <Row label="Wars under way" value={activeWars.length} />
             <Row label="Trade links" value={tradeLinks.length} />
             <Row label="Inhabited regions" value={`${totals.inhabited} / ${world.provinces.length}`} />
@@ -102,8 +106,12 @@ export function LeftPanel() {
           </div>
           {layer === 'climate' && (
             <div className="mt-2">
-              <Segmented value={climateMode} onChange={(v) => client.store.set({ climateMode: v })} options={[{ id: 'temperature', label: 'Temperature' }, { id: 'rainfall', label: 'Rainfall' }]} />
-              {climateMode === 'temperature' ? <Legend stops={SCALE_TEMP} left="−25 °C" right="32 °C" /> : <Legend stops={SCALE_RAIN} left="Arid" right="3,000 mm" />}
+              <Segmented value={climateMode} onChange={(v) => client.store.set({ climateMode: v })} options={[{ id: 'temperature', label: 'Temp.' }, { id: 'rainfall', label: 'Rain' }, { id: 'warming', label: 'Change' }, { id: 'environment', label: 'Land' }]} />
+              {climateMode === 'temperature' && <Legend stops={SCALE_TEMP} left="−25 °C" right="32 °C" />}
+              {climateMode === 'rainfall' && <Legend stops={SCALE_RAIN} left="Arid" right="3,000 mm" />}
+              {climateMode === 'warming' && <><Legend stops={SCALE_ANOM} left="−4 °C" right="+4 °C" /><div className="text-[11px] text-ink-3 mt-1">Local temperature change; the poles warm and cool faster than the tropics.</div></>}
+              {climateMode === 'environment' && <><Legend stops={SCALE_ENV} left="Healthy" right="Degraded or polluted" /><div className="text-[11px] text-ink-3 mt-1">Soil degradation from overuse and industrial pollution.</div></>}
+              <div className="text-[11px] text-ink-3 mt-2">Markers show recent droughts (D), floods (F), earthquakes (Q), eruptions (V), storms (S) and epidemics (+).</div>
             </div>
           )}
           {layer === 'economy' && view && (() => { const [lo, hi] = econRange(view.pop, view.gdp); return <>
@@ -148,6 +156,16 @@ export function LeftPanel() {
             </div>
           )}
         </Section>
+        {epidemics.some((e) => e.end === null) && (
+          <Section title="Epidemics">
+            {epidemics.filter((e) => e.end === null).map((e) => (
+              <button key={e.id} className="w-full text-left rounded-md px-1.5 py-1 hover:bg-panel-2" onClick={() => client.focusProvince(e.origin)}>
+                <div className="text-[12px] font-semibold">{e.name}</div>
+                <div className="text-[10.5px] text-ink-3">Since {fmtYear(e.start)} · {e.regions} regions · about {fmtBig(e.deaths)} dead</div>
+              </button>
+            ))}
+          </Section>
+        )}
         {activeWars.length > 0 && (
           <Section title={`Wars · ${activeWars.length}`}>
             <div className="space-y-2">

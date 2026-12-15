@@ -30,6 +30,7 @@ export function statsSystem(ctx: Ctx, record: boolean) {
   S.gdp.push(gdp); S.tech.push(tp > 0 ? tech / tp : 0);
   S.wars.push(s.wars.filter((w) => w.end === null).length);
   S.tradeLinks.push(s.tradeLinks.length);
+  S.temp.push(Math.round(s.climate.anomaly * 100) / 100); S.co2.push(Math.round(s.climate.co2));
   S.religions.push(new Set(Array.from(pr.religion).filter((r) => r >= 0)).size);
   for (const c of s.civs) {
     if (!c.alive) continue;

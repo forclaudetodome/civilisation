@@ -8,8 +8,8 @@
 | 2. Basic world simulation: populations, settlements, growth, food, migration, emerging civilisations | **Done** |
 | 3. Civilisation systems: government, economy, technology, religion & culture, satisfaction, stability | **Done** |
 | 4. International relations: trade, diplomacy, alliances, war, fragmentation, successor states | **Done** |
-| 5. Advanced simulation: diffusion, climate change, disasters, environment, demography | Next |
-| 6. God-mode interventions + intervention history | Planned |
+| 5. Advanced simulation: diffusion, climate change, disasters, environment, demography | **Done** |
+| 6. God-mode interventions + intervention history | Next |
 | 7. Visualisation & polish: all map layers, timeline, historical playback, statistics, comparison | Planned |
 | 8. Testing & balancing over thousands of years | Planned |
 
@@ -35,7 +35,7 @@ src/
     systems/             demography, migration, society (agriculture/settlement/states), polity, culture,
                          economy, technology, religion, politics, relations (trade, diplomacy, vassals),
                          war (declaration, battles, peace), fragmentation (secession, collapse, civil war,
-                         colonies), stats
+                         colonies), environment (climate, disasters, epidemics, soils, pollution), stats
     protocol.ts          worker message types
     worker.ts            worker entry: owns the SimState
   render/                map rendering (Canvas 2D)
@@ -55,7 +55,7 @@ Key decisions:
 - **Determinism.** Same seed + settings → same world. Simulation randomness will flow from an RNG stored in the state.
 
 ## Known issues
-- Saves from earlier phases (format < 3) cannot be resumed; the app says so and the world can be regenerated from its seed.
+- Saves from earlier phases (format < 4) cannot be resumed; the app says so and the world can be regenerated from its seed.
 - Technology pacing varies widely between seeds; the agricultural share plateaus around 60% in early industrial states.
 - Some very advanced civilisations stay at their food carrying capacity with ~60% of workers farming.
 - Wars are usually short (2–10 years); fronts are drawn between regions, without army units.
@@ -71,6 +71,6 @@ Key decisions:
 
 ## Next priorities
 
-Phase 5: long-term climate change and a global temperature anomaly, natural disasters (drought, flood, earthquake,
-volcano, epidemics) using the per-region hazard risks from world generation, environmental degradation and pollution
-from industry, refined demography, and the interdependence of these with the economy and stability.
+Phase 6: god-mode interventions on civilisations (technology grant/accelerate/share/suppress, policy, government,
+stability, resources, population, declare/end wars, alliances, split/merge) and on the world (climate shifts, disasters,
+epidemics, resources, fertility), each recorded in an intervention history with its effects, and saved with the world.

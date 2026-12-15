@@ -14,6 +14,10 @@ export const SCALE_RAIN: RGB[] = [[196, 160, 110], [230, 214, 160], [160, 200, 1
 export const SCALE_SEQ: RGB[] = [[252, 244, 216], [250, 210, 140], [240, 150, 80], [210, 80, 60], [140, 30, 70], [70, 10, 70]];
 export const SCALE_ECON: RGB[] = [[240, 236, 214], [190, 220, 170], [110, 190, 140], [40, 150, 130], [20, 100, 120], [15, 55, 95]];
 export const SCALE_TECH: RGB[] = [[235, 230, 245], [190, 180, 230], [140, 130, 210], [100, 90, 190], [70, 50, 160], [40, 20, 110]];
+/** Diverging scale for temperature change: blue (cooling) – neutral grey – red (warming). */
+export const SCALE_ANOM: RGB[] = [[37, 99, 178], [130, 170, 215], [226, 226, 222], [240, 160, 110], [190, 40, 40]];
+/** Environmental damage: pale – olive – brown. */
+export const SCALE_ENV: RGB[] = [[236, 232, 210], [205, 190, 120], [165, 120, 60], [110, 60, 35]];
 export const rgbStr = (c: RGB, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 export function hexToRgb(hex: string): RGB {
   const h = hex.replace('#', '');

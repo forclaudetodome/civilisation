@@ -1,5 +1,5 @@
 import type { World, WorldSettings } from './types';
-import type { Battle, Civ, Relation, Religion, SimEvent, TradeLink, War, WorldSeries } from './state';
+import type { Battle, Civ, ClimateState, Disaster, Epidemic, Relation, Religion, SimEvent, TradeLink, War, WorldSeries } from './state';
 
 export type Speed = 0 | 1 | 2 | 3 | 4; // paused, normal, fast, very fast, max
 export const SPEED_YEARS_PER_SEC = [0, 1, 5, 20, Infinity];
@@ -21,6 +21,12 @@ export interface ViewUpdate {
   wars?: War[];
   tradeLinks?: TradeLink[];
   battles: Battle[];       // last 10 years
+  degradation: Float32Array;
+  pollution: Float32Array;
+  infected: Int16Array;
+  climate: ClimateState;
+  disasters: Disaster[];   // last 10 years
+  epidemics?: Epidemic[];  // sent when they change
   civs: CivSummary[];
   cultures?: { id: number; name: string; color: string; parent: number }[];
   religions?: Religion[];

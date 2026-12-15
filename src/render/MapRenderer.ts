@@ -8,6 +8,7 @@ export interface CityMarker { province: number; tile: number; name: string; pop:
 export interface MapLabel { x: number; y: number; text: string; size: number; color: string; }
 export interface RouteLine { pts: Float32Array; width: number; color: string; dash?: number[]; }
 export interface BattleMarker { x: number; y: number; age: number; size: number; }
+export interface HazardMarker { x: number; y: number; age: number; kind: string; }
 
 export interface MapScene {
   /** Per-tile RGBA overlay (W*H*4), or null for none. */
@@ -26,6 +27,7 @@ export interface MapScene {
   routes: RouteLine[];
   fronts: { a: number; b: number }[];
   battles: BattleMarker[];
+  hazards: HazardMarker[];
   selectedProvince: number;
   selectedCiv: number;
   hoverProvince: number;
@@ -34,7 +36,7 @@ export interface MapScene {
 
 export const emptyScene = (): MapScene => ({
   overlay: null, overlayVersion: 0, owners: null, ownerColors: [], occupied: null, showProvinceBorders: false, showRivers: true,
-  showResources: false, cities: [], labels: [], routes: [], fronts: [], battles: [], selectedProvince: -1, selectedCiv: -1,
+  showResources: false, cities: [], labels: [], routes: [], fronts: [], battles: [], hazards: [], selectedProvince: -1, selectedCiv: -1,
   hoverProvince: -1, dimTerrain: 0,
 });
 
@@ -299,6 +301,23 @@ export class MapRenderer {
       }
       ctx.globalAlpha = 1;
     }
+    const HZ: Record<string, [string, string]> = {
+      drought: ['#e0a030', 'D'], flood: ['#3a8fe0', 'F'], earthquake: ['#b07040', 'Q'], volcano: ['#e04020', 'V'], storm: ['#40b0c0', 'S'], epidemic: ['#a050d0', '+'],
+    };
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const h of s.hazards) {
+      const [sx, sy] = toScreen(h.x, h.y);
+      if (sx < -20 || sy < -20 || sx > cw + 20 || sy > ch + 20) continue;
+      const [col, glyph] = HZ[h.kind] ?? ['#ccc', '?'];
+      const a = Math.max(0.3, 1 - h.age / 6);
+      const r = 6.5 * dpr;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(15,12,8,0.75)'; ctx.strokeStyle = col; ctx.lineWidth = 2 * dpr;
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = col; ctx.font = `700 ${Math.round(8.5 * dpr)}px Inter, system-ui, sans-serif`;
+      ctx.fillText(glyph, sx, sy + 0.5 * dpr);
+    }
+    ctx.globalAlpha = 1;
     for (const b of s.battles) {
       const [sx, sy] = toScreen(b.x, b.y);
       if (sx < -20 || sy < -20 || sx > cw + 20 || sy > ch + 20) continue;

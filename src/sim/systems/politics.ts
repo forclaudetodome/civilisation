@@ -56,7 +56,7 @@ export function politicsSystem(ctx: Ctx) {
     const relDiv = s.year % 5 === 0 ? religiousDiversity(ctx, civ.id) : ((civ as any)._relDiv ?? 0);
     (civ as any)._relDiv = relDiv;
     const satT = 0.45 + 0.25 * civ.livingStd + 0.8 * (civ.livingStd - civ.expectations) - 0.8 * Math.max(0, 0.95 - food)
-      - 1.5 * taxExcess - 0.3 * civ.inequality - 0.6 * civ.unemployment - 0.4 * civ.warExhaustion + Math.min(0.12, welfareInt * 2)
+      - 1.5 * taxExcess - 0.3 * civ.inequality - 0.6 * civ.unemployment - 0.4 * civ.warExhaustion - 0.3 * civ.disasterShock + Math.min(0.12, welfareInt * 2)
       + g.satisfaction - 0.1 * relDiv;
     civ.satisfaction += (Math.max(0, Math.min(1, satT)) - civ.satisfaction) * 0.15;
     const fit = govFit(s, civ);
