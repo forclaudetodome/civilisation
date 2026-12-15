@@ -1,0 +1,31 @@
+import type { SimState } from './state';
+
+/**
+ * Aggregated effects of a society's technology & institutions, consumed by every system.
+ * Phase 2 uses the baseline; the technology system (Phase 3) derives these from known techs.
+ */
+export interface Fx {
+  farmYield: number;     // multiplier on agricultural carrying capacity
+  foodPerWorker: number; // people fed per agricultural worker
+  health: number;        // 0..1 health index contribution (medicine, sanitation)
+  sanitation: number;    // 0..1 reduces urban disease
+  urbanCap: number;      // max sustainable urban share
+  admin: number;         // administrative reach (regions governable)
+  navRange: number;      // max sea crossing in tiles
+  transport: number;     // reduces distance costs (≥1)
+  military: number;      // quality multiplier
+  research: number;      // research multiplier
+  fishing: number;       // fisheries multiplier
+}
+
+export const BASE_FX: Fx = {
+  farmYield: 1, foodPerWorker: 3.6, health: 0.1, sanitation: 0, urbanCap: 0.12, admin: 6, navRange: 2,
+  transport: 1, military: 1, research: 1, fishing: 1,
+};
+export const FORAGER_FX: Fx = { ...BASE_FX, foodPerWorker: 3.3, urbanCap: 0.0, admin: 1 };
+
+/** Overridable hook so later systems can supply per-civ effects without circular imports. */
+export const fxRegistry: { forCiv: (s: SimState, civ: number) => Fx } = {
+  forCiv: () => BASE_FX,
+};
+export function fxOf(s: SimState, civ: number): Fx { return civ < 0 ? BASE_FX : fxRegistry.forCiv(s, civ); }

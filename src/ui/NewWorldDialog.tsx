@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from '../sim/worldgen';
 import type { WorldSettings, WorldSize } from '../sim/types';
 import { randomSeedString } from '../sim/rng';
 import { client } from './client';
+import { SCENARIOS } from '../sim/scenario';
 
 export function NewWorldDialog({ onClose }: { onClose: () => void }) {
   const [s, setS] = useState<WorldSettings>(() => ({ ...DEFAULT_SETTINGS, seed: randomSeedString() }));
@@ -30,6 +31,24 @@ export function NewWorldDialog({ onClose }: { onClose: () => void }) {
           <span className="label">World size</span>
           <Segmented<WorldSize> value={s.size} onChange={(v) => set({ size: v })} options={[
             { id: 'small', label: 'Small' }, { id: 'medium', label: 'Medium' }, { id: 'large', label: 'Large' }, { id: 'huge', label: 'Huge' }]} />
+        </div>
+        <div className="col-span-2 pb-2">
+          <div className="label pb-1.5">Starting point</div>
+          <div className="grid grid-cols-2 gap-2">
+            {SCENARIOS.filter((x) => x.available).map((sc) => (
+              <button key={sc.id} onClick={() => set({ scenario: sc.id })}
+                className={`text-left rounded-lg border px-3 py-2 transition-colors ${s.scenario === sc.id ? 'border-accent bg-panel-2' : 'border-line hover:bg-panel-2/60'}`}>
+                <div className="font-semibold">{sc.name}</div>
+                <div className="text-[11.5px] text-ink-2 leading-snug">{sc.blurb}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <Slider label={s.scenario === 'untouched' ? 'Initial forager bands' : 'Farming heartlands'} value={s.initialPopulations} min={1} max={16} step={1} onChange={(v) => set({ initialPopulations: v })} />
+        </div>
+        <div>
+          <Slider label="Initial population size" value={s.populationScale} min={0.3} max={3} onChange={(v) => set({ populationScale: v })} format={(v) => `×${v.toFixed(1)}`} />
         </div>
         <div>
           <div className="label pt-2 pb-1">Geography</div>

@@ -5,8 +5,8 @@
 | Phase | Status |
 | --- | --- |
 | 1. Foundation: stack, design system, world generation, map, data structures, save/load | **Done** |
-| 2. Basic world simulation: populations, settlements, growth, food, migration, emerging civilisations | Next |
-| 3. Civilisation systems: government, economy, technology, religion & culture, satisfaction, stability | Planned |
+| 2. Basic world simulation: populations, settlements, growth, food, migration, emerging civilisations | **Done** |
+| 3. Civilisation systems: government, economy, technology, religion & culture, satisfaction, stability | Next |
 | 4. International relations: trade, diplomacy, alliances, war, fragmentation, successor states | Planned |
 | 5. Advanced simulation: diffusion, climate change, disasters, environment, demography | Planned |
 | 6. God-mode interventions + intervention history | Planned |
@@ -24,7 +24,13 @@ src/
     grid.ts              wrap-aware neighbours, distances, binary heap
     types.ts             World / ProvinceGeo / settings types
     worldgen/            heightmap (plates) → climate → hydrology → biomes/fertility → resources → provinces
-    state.ts             SimState (the full serialisable state)
+    state.ts             SimState: per-region typed arrays, civs, cultures, events, history
+    scenario.ts          starting scenarios
+    engine.ts            stepYear(): runs systems in order
+    context.ts           per-step RNG + event emitter
+    fx.ts                technology/institution effects consumed by systems
+    names.ts, identity.ts procedural languages, names, flags, colours
+    systems/             demography, migration, society (agriculture/settlement/states), polity, culture, stats
     protocol.ts          worker message types
     worker.ts            worker entry: owns the SimState
   render/                map rendering (Canvas 2D)
@@ -48,7 +54,14 @@ Key decisions:
 - Terrain softens at the highest zoom levels (texture is ~14 px per tile on medium maps).
 - Very small islands may form single-tile regions.
 
+## Testing
+
+- `npm test` runs determinism and bounds tests.
+- `npm run sim -- <seed> <scenario> <years>` runs a headless simulation and prints a decade-by-decade summary.
+  10,000 years of an untouched medium world take about 3.5 s (≈0.35 ms per year).
+
 ## Next priorities
 
-Phase 2: population groups on regions, food production and carrying capacity, settlements, migration,
-the emergence of civilisations and basic territorial expansion, plus time controls.
+Phase 3: technology tree and research, economy (sectors, capital, output), governments, religion,
+satisfaction and stability; the remaining starting scenarios (ancient → modern) depend on these.
+Without Phase 3, societies plateau after the Neolithic because nothing improves productivity yet.

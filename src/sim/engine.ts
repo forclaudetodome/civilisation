@@ -1,0 +1,30 @@
+import { Ctx } from './context';
+import type { SimEvent, SimState } from './state';
+import { demographySystem } from './systems/demography';
+import { migrationSystem } from './systems/migration';
+import { societySystem } from './systems/society';
+import { expansionSystem, polityMaintenance } from './systems/polity';
+import { cultureDivergence, assimilation } from './systems/culture';
+import { statsSystem, snapshotOwners } from './systems/stats';
+
+export const SNAPSHOT_EVERY = 10;
+export const SERIES_EVERY = 5;
+
+/**
+ * Advance the world by one year. Systems run in a fixed order and communicate only through
+ * the shared state, so a run is a pure function of (initial state, interventions).
+ */
+export function stepYear(s: SimState): SimEvent[] {
+  const ctx = new Ctx(s);
+  s.year++;
+  demographySystem(ctx);
+  migrationSystem(ctx);
+  societySystem(ctx);
+  expansionSystem(ctx);
+  if (s.year % 10 === 0) { cultureDivergence(ctx); assimilation(ctx); }
+  statsSystem(ctx, s.year % SERIES_EVERY === 0);
+  polityMaintenance(ctx);
+  if (s.year % SNAPSHOT_EVERY === 0) snapshotOwners(ctx);
+  ctx.finish();
+  return ctx.newEvents;
+}
