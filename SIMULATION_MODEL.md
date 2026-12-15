@@ -193,6 +193,25 @@ Iron Age on, several organised religions. Stateless peoples fill the rest. The w
 economies and institutions settle, after which the record starts. Starting conditions, not scripts: what happens
 after the first year is up to the simulation.
 
+### Real Earth
+The Real Earth scenario replaces the procedural planet with the real one. Elevation and bathymetry come from ETOPO1
+resampled to 0.5° and then to the tile grid (a tile is land when at least 45% of it is land). Tectonic activity is
+inferred from local relief and a list of real volcanoes; the climate model runs as usual and is then corrected in a few
+known places (the Sahara and Arabian deserts, the monsoon belts, etc.); rivers, biomes and soils follow from the usual
+models, and mineral deposits are placed in real basins (Ruhr, Appalachia, Persian Gulf, etc.) plus the usual geology.
+
+Every tile is assigned a modern country (Natural Earth 1:50m). States for each start date (1 CE, 1000, 1492, 1815,
+1914, 1960, present day) are hand-drawn as unions of modern countries cut by simple longitude/latitude polygons, with
+colonies, vassals, government forms and capitals. Provinces are grown inside one state at a time so none crosses a
+start-date border. Carrying capacity is calibrated per modern country (multiplier 0.5–150) so that at Information-age
+technology it is about 1.2× that country's real 2023 population. Each region starts at a historical technology era
+and population density (estimates for the Near East, Europe, South Asia, East Asia, Africa, the Americas, etc. at
+−500, 1, 1000, 1279, 1492, 1715, 1815, 1914, 1938, 1960 and 2025), scaled to world population estimates of the time;
+religions come from historical rules by place and date (16 real faiths) and cultures from modern countries or
+historical peoples. Real cities name provinces, with name changes over time (Constantinople → Istanbul in 1930).
+After the 25 settling years the historical borders, colonies, cultures, religions and governments are restored, so
+the record starts from the map as it was. From then on nothing is scripted.
+
 ## 11. Trade
 Every five years a gravity model links civilisations that share a border or a short sea link, and ocean-going
 civilisations (navigation ≥ 40) with ports within twice their range:

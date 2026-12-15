@@ -2,6 +2,8 @@
 import { SPEED_YEARS_PER_SEC, type FromWorker, type Speed, type ToWorker, type ViewUpdate } from './protocol';
 import type { SimEvent, SimState } from './state';
 import { createScenario } from './scenario';
+import { loadEarthData } from './earth/data';
+import { createEarthScenario } from './earth/scenario';
 import { stepYear } from './engine';
 import { renderTerrain } from '../render/terrainImage';
 import { Ctx } from './context';
@@ -120,8 +122,20 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
   try {
     switch (msg.type) {
       case 'new':
-        post({ type: 'progress', label: 'Shaping continents…' });
         speed = 0; advanceLeft = 0;
+        if (msg.settings.scenario === 'earth') {
+          post({ type: 'progress', label: 'Loading the Earth…' });
+          const settings = msg.settings;
+          loadEarthData()
+            .then((data) => {
+              post({ type: 'progress', label: 'Drawing the borders of history…' });
+              state = createEarthScenario(settings, data);
+              sendReady(true);
+            })
+            .catch((e) => post({ type: 'error', message: e instanceof Error ? e.stack ?? e.message : String(e) }));
+          break;
+        }
+        post({ type: 'progress', label: 'Shaping continents…' });
         state = createScenario(msg.settings);
         sendReady(true);
         break;

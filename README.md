@@ -75,6 +75,10 @@ IndexedDB and can be exported to / imported from files.
 - **Balanced long runs** (Phase 8): calibrated technology pacing, economic crises that spread along trade routes,
   density-limited fertility in modern societies, irredentist claims, vassal emancipation and steadier warfare, so a
   world stays eventful over thousands of years. Tests cover determinism, bounds and 4,000-year runs.
+- **Real Earth**: start from the real world at 1 CE, 1000, 1492, 1815, 1914, 1960 or the present day, with
+  hand-drawn historical borders, real capitals and cities, historical religions, cultures and population estimates on
+  real terrain, then change things with the Overseer and see where history goes. Choose *Real Earth* under *Planet* in
+  the new-world dialog. Data sources and licences are listed in `DATA_SOURCES.md`.
 - **Interface**: time controls with auto-pause on major events, civilisation list with search, civilisation panel
   (economy, sectors, budget, politics, technology tree, history charts) and region panel, recent-events feed and
   notifications, wars list, foreign relations panel, and all ten map layers (Political, Physical, Population, Resources,

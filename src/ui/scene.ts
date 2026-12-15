@@ -77,21 +77,40 @@ function tradeRoutes(st: AppState): RouteLine[] {
   return out;
 }
 
-/** Civilisation names placed at the area-weighted centre of their territory. */
+/**
+ * Civilisation names placed at the area-weighted centre of their territory. A state split into
+ * separate pieces (an overseas empire, say) is labelled on the piece holding its capital, in type
+ * sized partly by the whole empire.
+ */
 function stateLabels(st: AppState, owner: Int16Array): MapLabel[] {
   const w = st.world!;
   const labels: MapLabel[] = [];
-  const acc = new Map<number, { x: number; y: number; n: number; ax: number }>();
-  for (let p = 0; p < owner.length; p++) {
-    const o = owner[p]; if (o < 0) continue;
-    const g = w.provinces[p];
-    let a = acc.get(o);
-    if (!a) acc.set(o, (a = { x: 0, y: 0, n: 0, ax: g.cx }));
-    a.x += (a.ax + wrapDx(a.ax, g.cx, w.W)) * g.tileCount; a.y += g.cy * g.tileCount; a.n += g.tileCount;
-  }
-  for (const [o, a] of acc) {
+  const P = owner.length;
+  const comp = new Int32Array(P).fill(-1);
+  const stack: number[] = [];
+  const pieces = new Map<number, { x: number; y: number; n: number; ax: number; capital: boolean }[]>();
+  for (let p0 = 0; p0 < P; p0++) {
+    const o = owner[p0];
+    if (o < 0 || comp[p0] >= 0) continue;
     const civ = st.civs[o]; if (!civ) continue;
-    labels.push({ x: a.x / a.n + 0.5, y: a.y / a.n + 0.5, text: civ.name, size: Math.max(0.9, Math.min(7, Math.sqrt(a.n) * 0.26)), color: 'rgba(255,250,238,0.92)' });
+    const a = { x: 0, y: 0, n: 0, ax: w.provinces[p0].cx, capital: false };
+    comp[p0] = p0; stack.push(p0);
+    while (stack.length) {
+      const p = stack.pop()!;
+      const g = w.provinces[p];
+      a.x += (a.ax + wrapDx(a.ax, g.cx, w.W)) * g.tileCount; a.y += g.cy * g.tileCount; a.n += g.tileCount;
+      if (p === civ.capital) a.capital = true;
+      for (const q of g.neighbors) if (owner[q] === o && comp[q] < 0) { comp[q] = p0; stack.push(q); }
+    }
+    if (!pieces.has(o)) pieces.set(o, []);
+    pieces.get(o)!.push(a);
+  }
+  for (const [o, list] of pieces) {
+    const civ = st.civs[o];
+    const main = list.find((a) => a.capital) ?? list.reduce((m, a) => (a.n > m.n ? a : m), list[0]);
+    const total = list.reduce((t, a) => t + a.n, 0);
+    const size = Math.max(Math.sqrt(main.n) * 0.26, Math.sqrt(total) * 0.13);
+    labels.push({ x: main.x / main.n + 0.5, y: main.y / main.n + 0.5, text: civ.name, size: Math.max(0.9, Math.min(7, size)), color: 'rgba(255,250,238,0.92)' });
   }
   return labels;
 }

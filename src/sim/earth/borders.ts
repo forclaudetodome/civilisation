@@ -1,0 +1,745 @@
+import type { GovType } from '../state';
+
+/**
+ * Hand-drawn historical borders. Each start date lists its states as unions of modern
+ * (Natural Earth) countries, optionally cut by rough longitude/latitude polygons. They are
+ * approximations at the scale of the simulation's regions (roughly 100–200 km across), written
+ * from general historical knowledge; they are not traced from any copyrighted map.
+ *
+ * A part is a country name, or { c, in, out }: the land of countries `c` (all land when omitted)
+ * that lies inside polygon `in` and outside polygon `out`. Polygons are flat [lon, lat, ...] lists.
+ * States are painted in order, so a later state overrides an earlier one where they overlap; that
+ * is how enclaves and carved-out provinces are drawn. Land no state covers is home to stateless
+ * peoples (see peoples.ts).
+ */
+export type Part = string | { c?: string | string[]; in?: number[]; out?: number[] };
+export interface ColonySpec { name: string; parts: Part[] }
+export interface StateSpec {
+  name: string;
+  parts: Part[];
+  /** Overseas or subject territories ruled from this state, each with its own local culture. */
+  colonies?: ColonySpec[];
+  /** Name of the state this one is a vassal or client of. */
+  vassalOf?: string;
+  gov?: GovType;
+  /** Name of the capital city (from cities.ts). */
+  capital?: string;
+  /** Shared culture key, for states of one people (e.g. the German states of 1815). */
+  culture?: string;
+}
+
+/** Box from south-west (w, s) to north-east (e, n). */
+export const B = (w: number, s: number, e: number, n: number) => [w, s, e, s, e, n, w, n];
+
+// Frequently used outlines
+const ANATOLIA_E = [39, 36.5, 45, 36.5, 45, 42, 39, 42];
+const CONGRESS_POLAND = [18.0, 51.0, 18.0, 53.0, 19.5, 53.4, 22.5, 54.0, 23.7, 54.0, 24.2, 52.0, 23.5, 50.4, 19.5, 50.2];
+const GALICIA_PL = B(19.0, 49.0, 24.5, 50.3);
+const GALICIA_UA = [22.0, 48.0, 22.0, 50.6, 25.8, 50.6, 26.6, 48.3, 25.0, 47.7];
+const TRANSYLVANIA = [20.3, 45.9, 20.3, 48.1, 25.0, 47.9, 25.9, 47.6, 26.0, 45.4, 22.6, 44.6, 21.4, 44.8];
+const VOJVODINA = B(18.8, 44.85, 21.6, 46.3);
+const LOMBARDY_VENETIA = [8.6, 45.1, 8.6, 46.6, 12.5, 47.1, 13.9, 46.6, 13.9, 45.4, 12.4, 44.8, 10.5, 44.9];
+const TRENTINO_TRIESTE = [10.5, 46.2, 10.5, 47.1, 12.5, 47.1, 13.9, 46.5, 13.9, 45.5, 13.4, 45.5, 11.0, 45.7];
+const PIEDMONT = [6.6, 44.2, 6.6, 46.5, 8.6, 46.5, 8.9, 44.4, 7.5, 43.7];
+const SARDINIA_I = B(8.0, 38.8, 10.0, 41.3);
+const SICILY = B(12.3, 36.6, 15.7, 38.4);
+const CORSICA = B(8.5, 41.3, 9.6, 43.1);
+const SAVOY_NICE = [5.6, 45.0, 5.6, 46.5, 7.2, 46.5, 7.6, 43.7, 6.9, 43.6];
+const PAPAL = [11.3, 44.2, 11.5, 45.0, 12.6, 44.9, 13.7, 43.5, 13.9, 42.9, 13.2, 41.7, 12.3, 41.6, 11.7, 42.4, 12.2, 43.5];
+const TUSCANY = [9.9, 43.8, 9.9, 44.3, 11.6, 44.2, 12.2, 43.5, 11.7, 42.4, 10.4, 42.8];
+const SOUTH_ITALY = [12.2, 38.3, 13.2, 41.7, 14.0, 42.7, 15.5, 42.0, 19.0, 40.0, 17.0, 37.5, 15.4, 36.5, 12.2, 37.5];
+const EAST_GERMANY = [10.0, 50.5, 10.6, 51.6, 10.6, 53.5, 10.6, 54.5, 14.9, 54.5, 15.1, 50.8, 12.1, 50.2];
+const ALSACE_LORRAINE = [5.8, 48.5, 5.8, 49.5, 8.3, 49.5, 8.3, 47.5, 6.8, 47.5];
+const ADEN = [43.0, 12.5, 43.0, 13.5, 45.0, 14.2, 49.0, 15.5, 52.5, 17.0, 54.0, 17.0, 54.0, 12.5];
+const HEJAZ = [34.5, 29.5, 37.5, 29.5, 40.5, 24.0, 42.8, 18.0, 42.5, 16.5, 39.5, 20.0, 37.5, 24.0];
+const SCOTLAND = [-8, 55, -8, 61, 0, 61, -1.5, 55.8, -2.1, 55.6, -3.2, 54.95, -5.5, 54.6];
+const N_IRELAND = B(-8.2, 54.0, -5.4, 55.4);
+const TIBET = [78, 30.5, 78, 36.5, 92, 36.5, 99, 33.0, 98.5, 28.0, 92, 26.8, 86, 27.8];
+const XINJIANG = [73, 36, 73, 45, 82, 49.2, 91, 46, 96, 43, 96, 36];
+const INNER_MONGOLIA = [97, 41.5, 97, 43, 111, 45.5, 120, 47, 125, 50, 125, 45, 119, 41.5, 111, 40.5];
+const OUTER_MANCHURIA = [127, 49, 127, 53.5, 141, 53.5, 141, 42.5, 131, 42.5];
+const NEW_SPAIN_US = [-124.5, 42, -111, 42, -111, 41, -106, 41, -106, 38, -100, 37.5, -100, 36.5, -94, 33.5, -94, 29.5, -97.2, 26, -106.5, 31.8, -117, 32.5];
+const ALASKA = B(-180, 54, -141, 72);
+const FLORIDA = B(-87.6, 24.5, -80, 31);
+const SIKH = [71.0, 30.5, 71.5, 36.0, 77.8, 35.5, 77.5, 32.5, 76.5, 30.0, 74.0, 29.5];
+const RAJPUTANA = [69, 24, 69, 30, 77, 28, 77.5, 24.5, 73, 23.5];
+const MARATHA = [73, 23.5, 80, 24.5, 82, 21, 79, 18, 74, 17, 72.8, 20];
+const HYDERABAD = B(76, 15.5, 81, 19.5);
+const JAVA = B(105, -9, 115, -5.5);
+const MOLUCCAS = B(124, -8.5, 131, -1);
+const W_NEW_GUINEA = B(134, -10, 141.1, 0);
+
+const STATES_1: StateSpec[] = [
+  { name: 'Roman Empire', gov: 'empire', capital: 'Rome', parts: [
+    'Italy', 'Vatican', 'San Marino', 'France', 'Monaco', 'Spain', 'Portugal', 'Andorra', 'Belgium', 'Luxembourg', 'Switzerland', 'Liechtenstein', 'Slovenia', 'Croatia',
+    'Bosnia and Herz.', 'Montenegro', 'Albania', 'Macedonia', 'Kosovo', 'Greece', 'Cyprus', 'Egypt', 'Tunisia', 'Lebanon',
+    { c: 'Netherlands', in: B(3, 50, 7.5, 51.9) }, { c: 'Germany', in: [6, 47.6, 6, 51.8, 7, 51.8, 8.6, 50, 8.5, 47.6] },
+    { c: ['Germany', 'Austria'], in: [7.5, 47.3, 7.5, 48.7, 13.8, 48.7, 16.9, 48.2, 16.9, 46.4, 9.5, 46.4] },
+    { c: ['Serbia', 'Bulgaria', 'Romania'], in: [18.8, 42.2, 18.8, 44.8, 22.5, 44.6, 28.6, 44.0, 28.6, 43.0, 22.5, 42.2] },
+    { c: 'Turkey', in: [25.5, 35.5, 25.5, 42.2, 35.0, 42.2, 35.0, 40.0, 33.5, 37.8, 36.5, 36.0] },
+    { c: 'Syria', in: B(35.5, 32.3, 39.0, 36.8) }, { c: 'Turkey', in: B(35.8, 36.0, 37.5, 37.5) },
+    { c: 'Libya', in: B(9, 30, 15.5, 34) }, { c: 'Libya', in: B(19, 30, 25.2, 33.5) },
+    { c: 'Algeria', in: B(5.5, 34.5, 9, 37.5) },
+  ] },
+  { name: 'Kingdom of Mauretania', vassalOf: 'Roman Empire', capital: 'Volubilis', parts: [{ c: 'Algeria', in: B(-2.5, 33.5, 5.5, 37) }, { c: 'Morocco', in: B(-10, 31.5, -1, 36) }] },
+  { name: 'Odrysian Kingdom', vassalOf: 'Roman Empire', culture: 'Thracian', parts: [{ c: ['Bulgaria', 'Greece', 'Turkey'], in: [22.5, 41.3, 22.5, 42.2, 28.6, 43.0, 29.0, 41.2, 26.0, 40.6, 24.0, 41.0] }] },
+  { name: 'Herodian Judea', vassalOf: 'Roman Empire', culture: 'Judean', capital: 'Jerusalem', parts: ['Israel', 'Palestine', { c: 'Jordan', in: B(35, 30.5, 36.3, 32.8) }] },
+  { name: 'Nabataean Kingdom', vassalOf: 'Roman Empire', capital: 'Petra', parts: [{ c: ['Jordan', 'Saudi Arabia', 'Egypt'], in: [34.5, 29.5, 35.0, 32.0, 38.0, 32.0, 39.0, 26.0, 36.0, 26.0] }] },
+  { name: 'Kingdom of Cappadocia', vassalOf: 'Roman Empire', parts: [{ c: 'Turkey', in: B(33.5, 37.8, 38.5, 40) }] },
+  { name: 'Kingdom of Pontus', vassalOf: 'Roman Empire', parts: [{ c: 'Turkey', in: B(35, 40, 41, 41.5) }] },
+  { name: 'Bosporan Kingdom', vassalOf: 'Roman Empire', parts: [{ c: ['Ukraine', 'Russia'], in: [34.5, 44.8, 34.5, 46.0, 39.0, 47.3, 39.0, 44.8] }] },
+  { name: 'Kingdom of Armenia', capital: 'Artaxata', parts: ['Armenia', { c: 'Turkey', in: [38.5, 38, 38.5, 41, 45, 41, 45, 38] }, { c: 'Azerbaijan', in: B(44.5, 38.5, 46.5, 41) }] },
+  { name: 'Kingdom of Iberia', culture: 'Georgian', parts: ['Georgia'] },
+  { name: 'Caucasian Albania', parts: [{ c: 'Azerbaijan', in: B(46.5, 38, 51, 42) }] },
+  { name: 'Parthian Empire', gov: 'empire', capital: 'Ctesiphon', parts: ['Iran', 'Iraq', 'Kuwait', { c: 'Syria', in: B(39, 33, 42.5, 37.5) },
+    { c: 'Turkmenistan', in: B(52, 35, 63, 39) }, { c: 'Afghanistan', in: B(60, 29, 64, 36.5) }, { c: ['Saudi Arabia', 'Bahrain'], in: B(47, 25, 51, 29) }] },
+  { name: 'Kingdom of Maroboduus', culture: 'Marcomannic', parts: ['Czechia', { c: 'Slovakia', in: B(16.8, 47.7, 18.5, 49.6) }] },
+  { name: 'Dacian Kingdom', parts: [{ c: 'Romania', in: TRANSYLVANIA }, { c: 'Romania', in: B(22.5, 44.0, 27, 46) }] },
+  { name: 'Kingdom of Kush', capital: 'Meroë', parts: [{ c: 'Sudan', in: B(30, 13, 37, 21.8) }] },
+  { name: 'Kingdom of Aksum', capital: 'Aksum', parts: ['Eritrea', { c: 'Ethiopia', in: B(36.5, 12.5, 40.5, 15) }] },
+  { name: 'Garamantian Kingdom', parts: [{ c: 'Libya', in: B(10, 24, 17, 28) }] },
+  { name: 'Yuezhi (early Kushan)', culture: 'Kushan', parts: [{ c: 'Afghanistan', in: B(64, 29, 75, 38.5) }, 'Tajikistan', { c: 'Uzbekistan', in: B(64, 37, 69, 40) }] },
+  { name: 'Indo-Scythian kingdoms', culture: 'Saka', parts: ['Pakistan', { c: 'India', in: [68, 22, 68, 30, 74, 30, 74, 21] }] },
+  { name: 'Kangju', parts: [{ c: ['Uzbekistan', 'Kazakhstan'], in: B(60, 40, 70, 46) }] },
+  { name: 'Dayuan', parts: [{ c: ['Uzbekistan', 'Kyrgyzstan', 'Tajikistan'], in: B(70, 40, 73.5, 42) }] },
+  { name: 'Wusun', parts: [{ c: ['Kazakhstan', 'Kyrgyzstan', 'China'], in: B(72, 42, 82, 47) }] },
+  { name: 'Han Empire', gov: 'empire', capital: "Chang'an", culture: 'Chinese', parts: [
+    { c: 'China', out: TIBET }, { c: 'Vietnam', in: B(102, 17, 110, 24) }, { c: 'North Korea', in: B(124, 38, 127.5, 40.5) }] },
+  { name: 'Western Regions', vassalOf: 'Han Empire', culture: 'Tocharian', parts: [{ c: 'China', in: [73, 36, 73, 42, 81, 43, 94, 43, 94, 38, 85, 36] }] },
+  { name: 'Xiongnu Empire', gov: 'tribal', culture: 'Xiongnu', parts: ['Mongolia', { c: 'China', in: [97, 41.5, 97, 43, 111, 45.5, 119, 47.5, 119, 41.8, 111, 41.0] }, { c: 'Russia', in: B(97, 49, 117, 54) }, { c: 'China', in: B(82, 43, 96, 49.5) }] },
+  { name: 'Xianbei', gov: 'tribal', parts: [{ c: ['China', 'Mongolia'], in: [119, 41.8, 119, 49, 126, 51, 126, 42] }] },
+  { name: 'Buyeo', gov: 'chiefdom', culture: 'Korean', parts: [{ c: 'China', in: B(124, 42, 131, 47) }] },
+  { name: 'Goguryeo', culture: 'Korean', parts: [{ c: ['North Korea', 'China'], in: B(124.5, 40.5, 130, 42.5) }, { c: 'North Korea', in: B(127.5, 38.5, 131, 42) }] },
+  { name: 'Samhan confederacies', gov: 'chiefdom', culture: 'Korean', parts: ['South Korea'] },
+  { name: 'Satavahana Empire', capital: 'Pratishthana', culture: 'Deccani', parts: [{ c: 'India', in: [72.8, 19, 73, 22, 81, 21.5, 81.5, 16, 74, 15.5] }] },
+  { name: 'Kanva dynasty', capital: 'Pataliputra', culture: 'Magadhan', parts: [{ c: 'India', in: B(83, 23.5, 88, 26.8) }] },
+  { name: 'Gangetic kingdoms', culture: 'Hindustani', parts: [{ c: ['India', 'Nepal'], in: [74, 24, 74, 31, 79, 30.5, 84, 28, 84, 24] }] },
+  { name: 'Kalinga', parts: [{ c: 'India', in: [82, 17.5, 82, 22.5, 87, 22, 86.5, 19.5] }] },
+  { name: 'Chera kingdom', culture: 'Tamil', parts: [{ c: 'India', in: B(74.5, 8, 77, 13) }] },
+  { name: 'Chola kingdom', culture: 'Tamil', capital: 'Thanjavur', parts: [{ c: 'India', in: B(77, 10.5, 80.5, 13.5) }] },
+  { name: 'Pandya kingdom', culture: 'Tamil', capital: 'Madurai', parts: [{ c: 'India', in: B(77, 8, 80, 10.5) }] },
+  { name: 'Anuradhapura Kingdom', culture: 'Sinhalese', capital: 'Anuradhapura', parts: ['Sri Lanka'] },
+  { name: 'Funan', parts: ['Cambodia', { c: 'Vietnam', in: B(104, 8, 108, 11.5) }] },
+  { name: 'Teotihuacan', gov: 'theocracy', parts: [{ c: 'Mexico', in: B(-99.8, 19.0, -97.8, 20.3) }] },
+  { name: 'Maya city-states', gov: 'chiefdom', culture: 'Maya', parts: [{ c: ['Guatemala', 'Mexico', 'Belize'], in: B(-92, 15.5, -88, 19) }] },
+  { name: 'Nazca', gov: 'chiefdom', parts: [{ c: 'Peru', in: B(-76.5, -15.8, -74, -13.5) }] },
+];
+
+const STATES_1000: StateSpec[] = [
+  { name: 'Holy Roman Empire', gov: 'empire', capital: 'Aachen', culture: 'German', parts: [
+    'Germany', 'Austria', 'Switzerland', 'Liechtenstein', 'Luxembourg', 'Slovenia', 'Czechia', { c: 'Netherlands' }, { c: 'Belgium', in: B(3.9, 49.4, 6.5, 51.6) },
+    { c: 'Italy', in: [6.6, 43.8, 6.6, 46.6, 12.5, 47.1, 13.9, 46.5, 13.3, 44.0, 12.3, 43.6, 11.0, 42.4, 10.0, 43.8] }, { c: 'Poland', in: B(14.2, 50.5, 15.0, 54.5) }] },
+  { name: 'Kingdom of Burgundy', culture: 'Burgundian', parts: [{ c: ['France', 'Switzerland'], in: [4.5, 43.4, 4.5, 47.7, 7.3, 47.7, 7.7, 43.8] }] },
+  { name: 'Papal States', gov: 'theocracy', capital: 'Rome', culture: 'Italian', parts: [{ c: ['Italy', 'Vatican'], in: [11.0, 42.4, 12.3, 43.6, 13.7, 43.3, 13.9, 42.9, 13.2, 41.7, 12.3, 41.6] }] },
+  { name: 'Lombard principalities', culture: 'Italian', capital: 'Benevento', parts: [{ c: 'Italy', in: [13.2, 41.3, 13.5, 42.0, 15.5, 42.0, 15.5, 41.0, 15.6, 40.2, 14.0, 40.3] }] },
+  { name: 'Byzantine Empire', gov: 'empire', capital: 'Constantinople', culture: 'Greek', parts: [
+    'Greece', 'Cyprus', { c: 'Turkey', out: [41, 36, 41, 42, 45, 42, 45, 36] }, { c: 'Bulgaria', in: B(24.5, 41, 29, 44.5) }, { c: 'Romania', in: B(27.5, 43.7, 29.8, 45.5) },
+    { c: 'Italy', in: [15.6, 40.2, 15.5, 41.8, 18.6, 40.6, 16.2, 37.9, 15.6, 38.0] }, { c: 'Syria', in: B(35.7, 34.8, 37.5, 36.6) }, { c: 'Georgia', in: B(41.5, 41.4, 42.5, 42.3) }] },
+  { name: 'Bulgarian Empire', capital: 'Ohrid', culture: 'Bulgarian', parts: [{ c: 'Bulgaria', in: B(22, 41, 24.5, 44.3) }, 'Macedonia', 'Albania', 'Kosovo', { c: 'Serbia', in: B(19.5, 42.2, 23, 44.4) }, { c: 'Greece', in: B(20.5, 40.2, 23.0, 41.0) }] },
+  { name: 'Kingdom of Croatia', parts: ['Croatia', 'Bosnia and Herz.'] },
+  { name: 'Kingdom of Hungary', capital: 'Esztergom', parts: ['Hungary', 'Slovakia', { c: 'Romania', in: [20.3, 45.6, 20.3, 48.1, 23.5, 48.0, 23.5, 46.0] }, { c: 'Serbia', in: VOJVODINA }] },
+  { name: 'Kingdom of Poland', capital: 'Gniezno', culture: 'Polish', parts: [{ c: 'Poland', out: B(14.2, 50.5, 15.0, 54.5) }] },
+  { name: 'Kingdom of France', capital: 'Paris', culture: 'French', parts: ['France', 'Andorra', { c: 'Belgium', in: B(2.5, 50.2, 3.9, 51.4) }, { c: 'Spain', in: [0.6, 41.7, 0.6, 42.8, 3.3, 42.5, 3.3, 41.2] }] },
+  { name: 'Duchy of Brittany', vassalOf: 'Kingdom of France', culture: 'Breton', parts: [{ c: 'France', in: B(-5, 46.9, -1.0, 48.9) }] },
+  { name: 'Kingdom of England', capital: 'Winchester', culture: 'English', parts: [{ c: 'United Kingdom', out: SCOTLAND }] },
+  { name: 'Kingdom of Alba', capital: 'Scone', culture: 'Scottish', parts: [{ c: 'United Kingdom', in: SCOTLAND }] },
+  { name: 'Irish kingdoms', gov: 'chiefdom', culture: 'Irish', parts: ['Ireland', { c: 'United Kingdom', in: N_IRELAND }] },
+  { name: 'Kingdom of León', capital: 'León', culture: 'Spanish', parts: [{ c: ['Spain', 'Portugal'], in: [-9.5, 41.0, -9.5, 43.9, -3.5, 43.6, -3.0, 41.3] }] },
+  { name: 'Kingdom of Pamplona', culture: 'Navarrese', parts: [{ c: 'Spain', in: [-3.5, 43.6, -1.5, 43.4, -0.6, 42.7, -1.8, 41.8, -3.0, 41.3] }] },
+  { name: 'Caliphate of Córdoba', gov: 'empire', capital: 'Córdoba', culture: 'Andalusi', parts: [{ c: ['Spain', 'Portugal'], in: [-9.8, 36, -9.8, 41.0, -3.0, 41.3, -1.8, 41.8, 0.6, 41.7, 0.6, 40.4, 0.5, 36] }, { c: 'Morocco', in: B(-6.5, 34.5, -4, 36) }] },
+  { name: 'Kingdom of Denmark', capital: 'Roskilde', culture: 'Danish', parts: ['Denmark', { c: 'Sweden', in: B(11, 55, 15, 56.5) }, { c: 'Germany', in: B(8.5, 54.4, 10.2, 55) }] },
+  { name: 'Kingdom of Norway', vassalOf: 'Kingdom of Denmark', culture: 'Norse', parts: [{ c: 'Norway', in: B(4, 57.8, 16, 66) }] },
+  { name: 'Kingdom of the Swedes', culture: 'Swedish', parts: [{ c: 'Sweden', in: B(11, 56.5, 19.5, 62) }] },
+  { name: 'Kievan Rus', capital: 'Kiev', culture: 'Rus', parts: [{ c: ['Ukraine', 'Belarus', 'Russia'], in: [24, 50.5, 24, 56, 27.5, 59.5, 33, 61.5, 45, 61, 45, 56, 41, 53, 38, 50.5, 33, 48.5, 30, 48.5] }] },
+  { name: 'Volga Bulgaria', culture: 'Bulgar', parts: [{ c: 'Russia', in: B(45, 53, 54, 57) }] },
+  { name: 'Kingdom of Georgia', culture: 'Georgian', parts: ['Georgia'] },
+  { name: 'Bagratid Armenia', culture: 'Armenian', parts: ['Armenia', { c: 'Turkey', in: B(41, 39, 44.8, 41.2) }] },
+  { name: 'Fatimid Caliphate', gov: 'theocracy', capital: 'Cairo', culture: 'Egyptian', parts: ['Egypt', 'Israel', 'Palestine', 'Lebanon', { c: 'Jordan', in: B(35, 29, 36.5, 32.5) }, { c: 'Syria', in: B(35.5, 32.3, 37.5, 34.8) },
+    { c: 'Libya', in: B(9, 29, 25.2, 34) }, { c: 'Saudi Arabia', in: HEJAZ }] },
+  { name: 'Zirid Emirate', vassalOf: 'Fatimid Caliphate', culture: 'Ifriqiyan', parts: ['Tunisia', { c: 'Algeria', in: B(2, 33, 9, 37.5) }] },
+  { name: 'Emirate of Sicily', vassalOf: 'Fatimid Caliphate', culture: 'Siculo-Arab', capital: 'Palermo', parts: [{ c: 'Italy', in: SICILY }] },
+  { name: 'Maghrawa', gov: 'chiefdom', culture: 'Zenata', parts: [{ c: 'Morocco', in: B(-10, 30, -1, 34.5) }, { c: 'Algeria', in: B(-2, 32, 2, 36) }] },
+  { name: 'Buyid Emirates', capital: 'Baghdad', culture: 'Persian', parts: ['Iraq', { c: 'Iran', in: [44, 25, 44, 38, 53, 37, 58.5, 31, 58.5, 25] }, { c: 'Syria', in: B(39, 33, 42.5, 37.2) }, 'Kuwait'] },
+  { name: 'Qarmatian state', gov: 'theocracy', culture: 'Bahraini', parts: ['Bahrain', { c: 'Saudi Arabia', in: B(48, 22, 51, 28.5) }, 'Qatar'] },
+  { name: 'Ghaznavid Emirate', capital: 'Ghazni', culture: 'Khorasani', parts: ['Afghanistan', { c: 'Iran', in: [53, 37, 61.5, 37.5, 61.5, 25, 58.5, 25, 58.5, 31] }, { c: 'Turkmenistan', in: B(56, 35, 66, 38.5) }, { c: 'Pakistan', in: B(64, 29, 71, 35) }] },
+  { name: 'Kara-Khanid Khanate', culture: 'Turkic', parts: ['Uzbekistan', 'Kyrgyzstan', 'Tajikistan', { c: 'Kazakhstan', in: B(66, 40, 80, 45) }, { c: 'China', in: B(73, 36.5, 80, 41.5) }] },
+  { name: 'Kingdom of Khotan', gov: 'monarchy', culture: 'Khotanese', parts: [{ c: 'China', in: B(77.5, 35.5, 84, 38.5) }] },
+  { name: 'Kingdom of Qocho', culture: 'Uyghur', parts: [{ c: 'China', in: B(84, 41, 96, 45) }] },
+  { name: 'Song Empire', gov: 'empire', capital: 'Kaifeng', culture: 'Chinese', parts: [{ c: 'China', in: [104, 34, 97.5, 28, 105, 28, 105, 22.5, 108, 20, 123, 20, 123, 39, 117, 39.2, 113, 39, 111, 37, 104, 36] }] },
+  { name: 'Liao Empire', gov: 'empire', capital: 'Shangjing', culture: 'Khitan', parts: [{ c: ['China', 'Mongolia'], in: [113, 39, 117, 39.2, 122, 40, 125, 40.5, 135, 48, 127, 50, 120, 50, 111, 46, 107, 44, 111, 41] }, { c: 'Russia', in: B(128, 42, 135, 48) }] },
+  { name: 'Western Xia', capital: 'Xingqing', culture: 'Tangut', parts: [{ c: 'China', in: [97, 37, 97, 42, 107, 42, 111, 41, 111, 37, 104, 36, 104, 34] }] },
+  { name: 'Dali Kingdom', culture: 'Bai', capital: 'Dali', parts: [{ c: 'China', in: B(97.5, 22.5, 105, 28) }] },
+  { name: 'Goryeo', capital: 'Kaesong', culture: 'Korean', parts: ['South Korea', { c: 'North Korea', in: B(124, 37.5, 130, 40) }] },
+  { name: 'Heian Japan', capital: 'Kyoto', culture: 'Japanese', parts: [{ c: 'Japan', out: B(139.5, 40.8, 146, 46) }] },
+  { name: 'Đại Cồ Việt', culture: 'Vietnamese', capital: 'Hoa Lư', parts: [{ c: 'Vietnam', in: B(102, 17.5, 110, 24) }] },
+  { name: 'Champa', culture: 'Cham', parts: [{ c: 'Vietnam', in: B(106, 11, 110, 17.5) }] },
+  { name: 'Khmer Empire', gov: 'empire', capital: 'Angkor', culture: 'Khmer', parts: ['Cambodia', { c: 'Thailand', in: B(100, 12, 106, 17) }, { c: 'Laos', in: B(104, 13.5, 108, 16) }, { c: 'Vietnam', in: B(104, 8, 108, 11) }] },
+  { name: 'Mon kingdoms', culture: 'Mon', parts: [{ c: ['Myanmar', 'Thailand'], in: B(96, 13, 100, 18) }] },
+  { name: 'Pagan Kingdom', culture: 'Burmese', capital: 'Pagan', parts: [{ c: 'Myanmar', in: B(94, 18, 97.5, 24) }] },
+  { name: 'Srivijaya', capital: 'Palembang', culture: 'Malay', parts: [{ c: 'Indonesia', in: B(95, -6, 106.5, 5.5) }, { c: 'Malaysia', in: B(99, 1, 104.5, 6.5) }, { c: 'Thailand', in: B(98, 5.5, 102, 9) }] },
+  { name: 'Medang Kingdom', culture: 'Javanese', parts: [{ c: 'Indonesia', in: B(108, -9, 115, -6) }] },
+  { name: 'Chola Empire', gov: 'empire', capital: 'Thanjavur', culture: 'Tamil', parts: [{ c: 'India', in: [74.5, 8, 74.5, 13.5, 80.5, 14.5, 80.5, 8] }, { c: 'Sri Lanka', in: B(79.5, 7.5, 82, 10) }] },
+  { name: 'Kingdom of Ruhuna', culture: 'Sinhalese', parts: [{ c: 'Sri Lanka', in: B(79.5, 5.5, 82, 7.5) }] },
+  { name: 'Western Chalukya Empire', culture: 'Kannada', parts: [{ c: 'India', in: [73, 15, 73, 20, 80, 20, 80.5, 14.5, 74.5, 13.5] }] },
+  { name: 'Paramara kingdom', culture: 'Malwi', parts: [{ c: 'India', in: B(74, 22, 78, 25) }] },
+  { name: 'Chandela kingdom', culture: 'Bundeli', parts: [{ c: 'India', in: B(78, 23, 82, 26) }] },
+  { name: 'Chaulukya kingdom', culture: 'Gujarati', parts: [{ c: 'India', in: [68.5, 20.5, 68.5, 24.5, 74.5, 24.5, 74, 20.5] }] },
+  { name: 'Gurjara-Pratihara', culture: 'Hindustani', capital: 'Kannauj', parts: [{ c: 'India', in: [74.5, 24.5, 76, 30, 82, 28.5, 82, 26, 78, 25] }] },
+  { name: 'Pala Empire', culture: 'Bengali', parts: [{ c: ['India', 'Bangladesh'], in: [82, 22.5, 84, 27.5, 89.5, 27, 92.5, 25, 92, 21.5, 86.5, 21.5] }] },
+  { name: 'Eastern Ganga dynasty', culture: 'Odia', parts: [{ c: 'India', in: [82, 17, 82, 22.5, 86.5, 21.5, 85, 19] }] },
+  { name: 'Kamarupa', culture: 'Assamese', parts: [{ c: 'India', in: B(89.7, 25.5, 96, 28) }] },
+  { name: 'Hindu Shahi', culture: 'Punjabi', parts: [{ c: ['Pakistan', 'India'], in: [70, 31, 70, 35, 76, 35, 76, 30, 72, 29.5] }] },
+  { name: 'Kingdom of Kashmir', culture: 'Kashmiri', parts: [{ c: ['India', 'Pakistan'], in: [73.5, 33, 73.5, 35.5, 76.5, 35, 76, 32.5] }] },
+  { name: 'Emirates of Multan and Sindh', culture: 'Sindhi', parts: [{ c: 'Pakistan', in: [66, 24, 66, 29.5, 72, 30, 72, 24] }] },
+  { name: 'Ghana Empire', capital: 'Koumbi Saleh', culture: 'Soninke', parts: [{ c: ['Mauritania', 'Mali'], in: B(-12, 14, -6, 17.5) }] },
+  { name: 'Gao Empire', culture: 'Songhai', capital: 'Gao', parts: [{ c: ['Mali', 'Niger'], in: B(-3, 14, 3, 18) }] },
+  { name: 'Kanem Empire', culture: 'Kanembu', parts: [{ c: ['Chad', 'Niger'], in: B(12.5, 12.5, 18, 17) }] },
+  { name: 'Makuria', culture: 'Nubian', capital: 'Dongola', parts: [{ c: ['Sudan', 'Egypt'], in: B(28, 16.5, 35.5, 22.5) }] },
+  { name: 'Alodia', culture: 'Nubian', parts: [{ c: 'Sudan', in: B(30, 12, 36, 16.5) }] },
+  { name: 'Kingdom of Aksum', culture: 'Abyssinian', parts: ['Eritrea', { c: 'Ethiopia', in: B(36, 11, 40.5, 15) }] },
+  { name: 'Kingdom of Mapungubwe', gov: 'chiefdom', parts: [{ c: ['South Africa', 'Zimbabwe', 'Botswana'], in: B(27, -23.5, 32, -21) }] },
+  { name: 'Toltec state', culture: 'Toltec', capital: 'Tula', parts: [{ c: 'Mexico', in: B(-101, 19, -97, 21) }] },
+  { name: 'Maya city-states', gov: 'chiefdom', culture: 'Maya', parts: [{ c: ['Mexico', 'Guatemala', 'Belize'], in: B(-92, 15.5, -86.5, 21.6) }] },
+  { name: 'Wari Empire', culture: 'Wari', parts: [{ c: 'Peru', in: B(-77, -15, -72.5, -9) }] },
+  { name: 'Tiwanaku', gov: 'theocracy', culture: 'Aymara', parts: [{ c: ['Bolivia', 'Peru', 'Chile'], in: B(-71, -19.5, -66.5, -15) }] },
+  { name: 'Sicán culture', gov: 'chiefdom', culture: 'Mochica', parts: [{ c: 'Peru', in: B(-81, -9, -78, -5) }] },
+  { name: 'Cahokia', gov: 'chiefdom', culture: 'Mississippian', parts: [{ c: 'United States of America', in: B(-91.5, 37, -88, 40) }] },
+  { name: 'Chaco Canyon', gov: 'chiefdom', culture: 'Puebloan', parts: [{ c: 'United States of America', in: B(-110, 35, -106, 37.5) }] },
+];
+
+const STATES_1492: StateSpec[] = [
+  { name: 'Holy Roman Empire', gov: 'federation', capital: 'Frankfurt', culture: 'German', parts: ['Germany', { c: 'Poland', in: B(14, 53, 17.5, 54.6) }, { c: 'France', in: ALSACE_LORRAINE }] },
+  { name: 'Archduchy of Austria', capital: 'Vienna', culture: 'Austrian', parts: ['Austria', 'Slovenia', { c: 'Italy', in: TRENTINO_TRIESTE }] },
+  { name: 'Kingdom of Bohemia', capital: 'Prague', culture: 'Czech', parts: ['Czechia'] },
+  { name: 'Swiss Confederacy', gov: 'republic', culture: 'Swiss', parts: ['Switzerland', 'Liechtenstein'] },
+  { name: 'Burgundian Netherlands', capital: 'Brussels', culture: 'Dutch', parts: ['Netherlands', 'Belgium', 'Luxembourg', { c: 'France', in: B(5.2, 46.3, 7, 48) }] },
+  { name: 'Electorate of Brandenburg', culture: 'German', capital: 'Berlin', parts: [{ c: 'Germany', in: B(11.2, 51.5, 14.7, 53.5) }] },
+  { name: 'Electorate of Saxony', culture: 'German', capital: 'Dresden', parts: [{ c: 'Germany', in: B(11.5, 50.3, 15.0, 51.5) }] },
+  { name: 'Duchy of Bavaria', culture: 'German', capital: 'Munich', parts: [{ c: 'Germany', in: [9.9, 47.4, 10.5, 49.0, 12.5, 49.6, 13.8, 48.7, 13.0, 47.5] }] },
+  { name: 'Livonian Order', gov: 'theocracy', culture: 'Baltic German', parts: ['Latvia', 'Estonia'] },
+  { name: 'Kingdom of France', capital: 'Paris', culture: 'French', parts: ['France', 'Monaco', { c: 'Spain', in: B(1.7, 42.3, 3.3, 42.9) }] },
+  { name: 'Duchy of Savoy', culture: 'Savoyard', capital: 'Turin', parts: [{ c: 'France', in: SAVOY_NICE }, { c: 'Italy', in: PIEDMONT }] },
+  { name: 'Crowns of Castile and Aragon', capital: 'Toledo', culture: 'Spanish', parts: ['Spain', 'Andorra', { c: 'Italy', in: SICILY }, { c: 'Italy', in: SARDINIA_I }] },
+  { name: 'Kingdom of Navarre', culture: 'Navarrese', parts: [{ c: 'Spain', in: B(-2.5, 42.1, -0.7, 43.3) }] },
+  { name: 'Kingdom of Portugal', capital: 'Lisbon', culture: 'Portuguese', parts: ['Portugal'] },
+  { name: 'Kingdom of England', capital: 'London', culture: 'English', parts: [{ c: 'United Kingdom', out: SCOTLAND }, { c: 'France', in: B(1.5, 50.7, 2.2, 51.1) }] },
+  { name: 'Kingdom of Scotland', capital: 'Edinburgh', culture: 'Scottish', parts: [{ c: 'United Kingdom', in: SCOTLAND }] },
+  { name: 'Irish lordships', gov: 'chiefdom', culture: 'Irish', parts: [{ c: 'Ireland', out: B(-6.9, 53.0, -6.0, 54.0) }, { c: 'United Kingdom', in: N_IRELAND }] },
+  { name: 'Kalmar Union', capital: 'Copenhagen', culture: 'Scandinavian', parts: ['Denmark', 'Norway', 'Sweden', 'Iceland', 'Finland', 'Faeroe Is.', 'Åland'] },
+  { name: 'Republic of Venice', gov: 'oligarchy', capital: 'Venice', culture: 'Venetian', parts: [{ c: 'Italy', in: [10.5, 45.1, 10.5, 46.2, 11.0, 46.5, 12.5, 46.6, 13.4, 45.6, 12.3, 44.8] }, { c: 'Croatia', in: [13.5, 45.0, 14.5, 45.3, 17.5, 43.0, 18.5, 42.4, 16.0, 43.2] }, 'Cyprus', { c: 'Greece', in: B(23.5, 34.9, 26.3, 35.7) }] },
+  { name: 'Duchy of Milan', culture: 'Lombard', capital: 'Milan', parts: [{ c: 'Italy', in: B(8.6, 44.8, 10.5, 46.5) }] },
+  { name: 'Republic of Genoa', gov: 'oligarchy', culture: 'Genoese', capital: 'Genoa', parts: [{ c: 'Italy', in: B(7.7, 43.8, 9.9, 44.6) }, { c: 'France', in: CORSICA }] },
+  { name: 'Republic of Florence', gov: 'oligarchy', culture: 'Tuscan', capital: 'Florence', parts: [{ c: 'Italy', in: TUSCANY }] },
+  { name: 'Papal States', gov: 'theocracy', capital: 'Rome', culture: 'Italian', parts: [{ c: ['Italy', 'Vatican', 'San Marino'], in: PAPAL }] },
+  { name: 'Kingdom of Naples', capital: 'Naples', culture: 'Neapolitan', parts: [{ c: 'Italy', in: SOUTH_ITALY, out: SICILY }] },
+  { name: 'Kingdom of Hungary', capital: 'Buda', culture: 'Hungarian', parts: ['Hungary', 'Slovakia', { c: 'Croatia', out: [13.5, 45.0, 14.5, 45.3, 17.5, 43.0, 18.5, 42.4, 16.0, 43.2] }, { c: 'Romania', in: TRANSYLVANIA }, { c: 'Serbia', in: VOJVODINA }, { c: 'Bosnia and Herz.', in: B(15.7, 44.2, 19.5, 45.3) }] },
+  { name: 'Poland-Lithuania', capital: 'Kraków', culture: 'Polish', parts: [{ c: 'Poland' }, 'Lithuania', 'Belarus', { c: 'Ukraine', in: [22, 47.5, 22, 52.5, 36, 52.5, 36, 50, 32, 47.5] }, { c: 'Russia', in: B(30, 52, 35, 56) }] },
+  { name: 'State of the Teutonic Order', gov: 'theocracy', culture: 'German', vassalOf: 'Poland-Lithuania', parts: [{ c: ['Poland', 'Russia'], in: B(19.5, 53.4, 22.8, 55) }] },
+  { name: 'Principality of Moldavia', culture: 'Romanian', parts: ['Moldova', { c: 'Romania', in: B(25.9, 45.4, 28.5, 48.3) }, { c: 'Ukraine', in: B(28, 45.2, 30.5, 46.5) }] },
+  { name: 'Principality of Wallachia', vassalOf: 'Ottoman Empire', culture: 'Romanian', parts: [{ c: 'Romania', in: B(22.3, 43.6, 28, 45.4) }] },
+  { name: 'Crimean Khanate', vassalOf: 'Ottoman Empire', culture: 'Tatar', capital: 'Bakhchisaray', parts: [{ c: ['Ukraine', 'Russia'], in: [30.5, 44.3, 30.5, 47.5, 36, 47.5, 39.5, 47.2, 39.5, 45.0, 36, 44.3] }] },
+  { name: 'Grand Duchy of Moscow', capital: 'Moscow', culture: 'Russian', parts: [{ c: ['Russia', 'Ukraine'], in: [30, 56, 29, 61, 30, 69.5, 45, 68.5, 60, 68, 58, 60, 50, 58.3, 45.5, 56.5, 44, 54, 40, 52, 36, 52.5, 35, 56] }] },
+  { name: 'Pskov Republic', gov: 'republic', culture: 'Russian', parts: [{ c: 'Russia', in: B(27.5, 56.5, 31, 58.5) }] },
+  { name: 'Khanate of Kazan', vassalOf: 'Grand Duchy of Moscow', culture: 'Tatar', capital: 'Kazan', parts: [{ c: 'Russia', in: [45.5, 56.5, 50, 58.3, 54, 57.5, 54, 54, 44, 54] }] },
+  { name: 'Great Horde', gov: 'tribal', culture: 'Tatar', parts: [{ c: ['Russia', 'Kazakhstan'], in: [39.5, 45.0, 39.5, 47.2, 40, 52, 44, 54, 49, 52, 49, 47, 46, 45] }] },
+  { name: 'Khanate of Astrakhan', culture: 'Tatar', parts: [{ c: ['Russia', 'Kazakhstan'], in: B(44, 45, 49, 48) }] },
+  { name: 'Nogai Horde', gov: 'tribal', culture: 'Nogai', parts: [{ c: ['Kazakhstan', 'Russia'], in: B(49, 45, 60, 54) }] },
+  { name: 'Khanate of Sibir', gov: 'tribal', culture: 'Siberian Tatar', parts: [{ c: ['Russia', 'Kazakhstan'], in: B(60, 54, 75, 60) }] },
+  { name: 'Kazakh Khanate', gov: 'tribal', culture: 'Kazakh', parts: [{ c: 'Kazakhstan', in: B(60, 43, 85, 54) }] },
+  { name: 'Ottoman Empire', gov: 'empire', capital: 'Constantinople', culture: 'Turkish', parts: [{ c: 'Turkey', out: [39, 36.5, 39, 42, 45, 42, 45, 36.5] }, 'Greece', 'Bulgaria', 'Macedonia', 'Albania', 'Kosovo', 'Montenegro', { c: 'Serbia', out: VOJVODINA }, { c: 'Bosnia and Herz.', out: B(15.7, 44.2, 19.5, 45.3) }] },
+  { name: 'Mamluk Sultanate', capital: 'Cairo', culture: 'Egyptian', parts: ['Egypt', 'Syria', 'Lebanon', 'Israel', 'Palestine', 'Jordan', { c: 'Saudi Arabia', in: HEJAZ }, { c: 'Turkey', in: B(34.5, 36, 38.5, 37.8) }, { c: 'Libya', in: B(23, 29.5, 25.2, 32.5) }] },
+  { name: 'Aq Qoyunlu', gov: 'tribal', capital: 'Tabriz', culture: 'Turkoman', parts: ['Iraq', 'Azerbaijan', 'Armenia', { c: 'Iran', in: B(44, 25, 57, 40) }, { c: 'Turkey', in: ANATOLIA_E }] },
+  { name: 'Kingdom of Georgia', culture: 'Georgian', parts: ['Georgia'] },
+  { name: 'Timurid Empire', capital: 'Herat', culture: 'Persian', parts: ['Afghanistan', 'Turkmenistan', { c: 'Iran', in: B(57, 25, 64, 38) }, { c: 'Uzbekistan', in: B(56, 37, 72, 42) }, 'Tajikistan', { c: 'Pakistan', in: B(66, 29, 71, 35) }] },
+  { name: 'Ming Empire', gov: 'empire', capital: 'Beijing', culture: 'Chinese', parts: [{ c: 'China', out: TIBET }, 'Taiwan'] },
+  { name: 'Moghulistan', gov: 'tribal', culture: 'Moghul', parts: ['Kyrgyzstan', { c: 'Kazakhstan', in: B(70, 41, 85, 46) }, { c: 'China', in: XINJIANG }] },
+  { name: 'Oirat Confederation', gov: 'tribal', culture: 'Oirat', parts: [{ c: ['Mongolia', 'China', 'Russia'], in: B(85, 44, 98, 52) }] },
+  { name: 'Northern Yuan', gov: 'tribal', culture: 'Mongol', parts: [{ c: ['Mongolia', 'Russia'], in: B(98, 41.5, 120, 52) }, { c: 'China', in: INNER_MONGOLIA }] },
+  { name: 'Tibet', gov: 'theocracy', capital: 'Lhasa', culture: 'Tibetan', parts: [{ c: ['China', 'India'], in: TIBET }] },
+  { name: 'Joseon', capital: 'Hanseong', culture: 'Korean', parts: ['South Korea', 'North Korea'] },
+  { name: 'Ashikaga Shogunate', capital: 'Kyoto', culture: 'Japanese', parts: [{ c: 'Japan', out: B(139.5, 40.8, 146, 46) }] },
+  { name: 'Đại Việt', capital: 'Thăng Long', culture: 'Vietnamese', parts: [{ c: 'Vietnam', in: B(102, 13.5, 110, 24) }] },
+  { name: 'Champa', culture: 'Cham', parts: [{ c: 'Vietnam', in: B(107, 10.8, 110, 13.5) }] },
+  { name: 'Khmer Kingdom', culture: 'Khmer', parts: ['Cambodia', { c: 'Vietnam', in: B(104, 8, 107, 10.8) }] },
+  { name: 'Ayutthaya Kingdom', culture: 'Thai', capital: 'Ayutthaya', parts: [{ c: 'Thailand', out: B(97, 17.8, 101.5, 21) }, { c: 'Malaysia', in: B(99.5, 5.5, 103, 6.8) }] },
+  { name: 'Lan Na', culture: 'Thai', parts: [{ c: 'Thailand', in: B(97, 17.8, 101.5, 21) }] },
+  { name: 'Lan Xang', culture: 'Lao', parts: ['Laos'] },
+  { name: 'Kingdom of Ava', culture: 'Burmese', capital: 'Ava', parts: [{ c: 'Myanmar', in: B(94.3, 18.5, 99, 28.5) }] },
+  { name: 'Hanthawaddy Kingdom', culture: 'Mon', parts: [{ c: 'Myanmar', in: B(94.3, 9.5, 99, 18.5) }] },
+  { name: 'Kingdom of Mrauk U', culture: 'Arakanese', parts: [{ c: 'Myanmar', in: B(92, 16, 94.3, 22) }] },
+  { name: 'Malacca Sultanate', capital: 'Malacca', culture: 'Malay', parts: [{ c: 'Malaysia', in: B(99.5, 1, 104.5, 5.5) }, { c: 'Indonesia', in: B(100, -1, 104, 2.5) }, 'Singapore'] },
+  { name: 'Majapahit', culture: 'Javanese', parts: [{ c: 'Indonesia', in: B(110, -9, 116, -6) }] },
+  { name: 'Bruneian Empire', culture: 'Malay', parts: ['Brunei', { c: 'Malaysia', in: B(109.5, 1, 119.5, 7.5) }] },
+  { name: 'Delhi Sultanate', capital: 'Delhi', culture: 'Hindustani', parts: [{ c: ['India', 'Pakistan'], in: [71, 30.5, 71, 34, 75.5, 34, 76.5, 30.5, 80, 30, 84.5, 27, 84, 24.5, 79, 24.5, 77, 27.5, 76.5, 28.5] }] },
+  { name: 'Deccan Sultanates', culture: 'Deccani', capital: 'Bidar', parts: [{ c: 'India', in: [73, 15.5, 73, 22, 81, 21.5, 82, 17, 79, 15.8, 76.5, 15.5] }] },
+  { name: 'Vijayanagara Empire', gov: 'empire', capital: 'Vijayanagara', culture: 'Kannada', parts: [{ c: 'India', in: [73.5, 8, 73.5, 15.5, 76.5, 15.5, 79, 15.8, 82, 17, 82, 8] }] },
+  { name: 'Gujarat Sultanate', culture: 'Gujarati', capital: 'Ahmedabad', parts: [{ c: 'India', in: [68, 20.5, 68, 24.5, 74.5, 24.5, 74, 20.5] }] },
+  { name: 'Malwa Sultanate', culture: 'Malwi', parts: [{ c: 'India', in: B(74.5, 21.8, 78.5, 24.8) }] },
+  { name: 'Rajput kingdoms', culture: 'Rajput', parts: [{ c: ['India', 'Pakistan'], in: [69.5, 24.5, 69.5, 29.5, 75, 29.5, 77, 27.5, 76.5, 24.8, 74.5, 24.8] }] },
+  { name: 'Bengal Sultanate', culture: 'Bengali', capital: 'Gaur', parts: ['Bangladesh', { c: 'India', in: B(86, 21.5, 89.5, 27) }] },
+  { name: 'Gajapati Kingdom', culture: 'Odia', parts: [{ c: 'India', in: [82, 17, 82, 22.5, 86, 22.5, 86.5, 19.5] }] },
+  { name: 'Ahom Kingdom', culture: 'Assamese', parts: [{ c: 'India', in: B(89.7, 25.5, 96.5, 28.5) }] },
+  { name: 'Kashmir Sultanate', culture: 'Kashmiri', capital: 'Srinagar', parts: [{ c: ['India', 'Pakistan'], in: [73.5, 33, 73.5, 35.5, 76.5, 35, 76, 32.5] }] },
+  { name: 'Langah Sultanate', culture: 'Punjabi', capital: 'Multan', parts: [{ c: 'Pakistan', in: B(69.5, 28.5, 73, 30.5) }] },
+  { name: 'Samma Sultanate', culture: 'Sindhi', parts: [{ c: 'Pakistan', in: [66.5, 24, 66.5, 28.5, 71.5, 28.5, 71, 24] }] },
+  { name: 'Kingdom of Nepal', culture: 'Nepali', parts: ['Nepal'] },
+  { name: 'Kingdom of Kotte', culture: 'Sinhalese', capital: 'Kotte', parts: ['Sri Lanka'] },
+  { name: 'Wattasid Morocco', capital: 'Fez', culture: 'Moroccan', parts: [{ c: 'Morocco', in: B(-10, 29, -1, 36) }] },
+  { name: 'Kingdom of Tlemcen', culture: 'Zayyanid', parts: [{ c: 'Algeria', in: B(-2, 33, 4.5, 36.5) }] },
+  { name: 'Hafsid Sultanate', capital: 'Tunis', culture: 'Ifriqiyan', parts: ['Tunisia', { c: 'Algeria', in: B(4.5, 33, 9, 37.5) }, { c: 'Libya', in: B(9, 30, 17, 33.5) }] },
+  { name: 'Songhai Empire', gov: 'empire', capital: 'Gao', culture: 'Songhai', parts: [{ c: ['Mali', 'Niger', 'Burkina Faso'], in: B(-7, 13, 5, 18.5) }] },
+  { name: 'Mali Empire', culture: 'Mandinka', capital: 'Niani', parts: [{ c: ['Mali', 'Guinea', 'Senegal'], in: B(-12.5, 10.5, -7, 14.5) }] },
+  { name: 'Jolof Empire', culture: 'Wolof', parts: [{ c: ['Senegal', 'Gambia'], in: B(-17.5, 13.2, -12.5, 16.6) }] },
+  { name: 'Mossi kingdoms', culture: 'Mossi', parts: [{ c: 'Burkina Faso', in: B(-3, 11, 1, 13) }] },
+  { name: 'Kanem-Bornu', culture: 'Kanuri', parts: [{ c: ['Chad', 'Niger', 'Nigeria', 'Cameroon'], in: B(11, 10.5, 18, 16) }] },
+  { name: 'Hausa kingdoms', gov: 'chiefdom', culture: 'Hausa', parts: [{ c: ['Nigeria', 'Niger'], in: B(5.5, 10.5, 11, 14) }] },
+  { name: 'Oyo Empire', culture: 'Yoruba', parts: [{ c: ['Nigeria', 'Benin'], in: B(2.5, 7, 5.5, 9.5) }] },
+  { name: 'Kingdom of Benin', culture: 'Edo', capital: 'Benin City', parts: [{ c: 'Nigeria', in: B(5, 5.5, 7, 7.5) }] },
+  { name: 'Ethiopian Empire', capital: 'Gondar', culture: 'Abyssinian', parts: ['Eritrea', { c: 'Ethiopia', in: [34.5, 6.5, 34.5, 14.5, 40, 14.8, 40.5, 11, 40, 8, 37, 6.5] }] },
+  { name: 'Adal Sultanate', culture: 'Somali', capital: 'Harar', parts: [{ c: ['Ethiopia', 'Djibouti', 'Somaliland', 'Somalia'], in: [40, 8, 40.5, 11, 42.5, 12.8, 44, 11, 45, 9, 43, 7.5] }] },
+  { name: 'Ajuran Sultanate', culture: 'Somali', parts: [{ c: ['Somalia'], in: B(41, -1, 51, 7.5) }] },
+  { name: 'Alodia', culture: 'Nubian', parts: [{ c: 'Sudan', in: B(30.5, 12.5, 35.5, 16.5) }] },
+  { name: 'Kingdom of Kongo', culture: 'Kongo', capital: "M'banza-Kongo", parts: [{ c: ['Angola', 'Dem. Rep. Congo', 'Congo'], in: B(12, -8.5, 16.5, -4.3) }] },
+  { name: 'Kingdom of Mutapa', culture: 'Shona', parts: [{ c: ['Zimbabwe', 'Mozambique'], in: B(29, -19, 34, -15.5) }] },
+  { name: 'Kilwa Sultanate', culture: 'Swahili', capital: 'Kilwa', parts: [{ c: 'Tanzania', in: B(38.5, -10, 40.5, -6) }] },
+  { name: 'Aztec Empire', gov: 'empire', capital: 'Tenochtitlan', culture: 'Nahua', parts: [{ c: 'Mexico', in: [-101.0, 18.2, -100.5, 20.8, -97.5, 21.5, -96.0, 19.5, -94.3, 18.0, -96.5, 15.8, -98.5, 16.3] }] },
+  { name: 'Purépecha Empire', culture: 'Purépecha', capital: 'Tzintzuntzan', parts: [{ c: 'Mexico', in: B(-103.5, 18.2, -100.5, 20.8) }] },
+  { name: 'Maya states', gov: 'chiefdom', culture: 'Maya', parts: [{ c: ['Mexico', 'Guatemala', 'Belize'], in: B(-92.5, 15.5, -86.5, 21.6) }] },
+  { name: 'Inca Empire', gov: 'empire', capital: 'Cusco', culture: 'Quechua', parts: ['Peru', 'Ecuador', { c: 'Bolivia', in: B(-70, -22, -65.5, -15) }, { c: 'Chile', in: B(-76, -35, -66, -17) }, { c: 'Argentina', in: B(-70, -33, -64.5, -22) }, { c: 'Colombia', in: B(-78.5, 0.3, -76.5, 2) }] },
+  { name: 'Muisca Confederation', gov: 'chiefdom', culture: 'Muisca', parts: [{ c: 'Colombia', in: B(-74.5, 4, -72.5, 7) }] },
+  { name: 'Haudenosaunee Confederacy', gov: 'tribal', culture: 'Iroquois', parts: [{ c: 'United States of America', in: B(-79.8, 42, -74, 43.5) }] },
+];
+
+const STATES_1815: StateSpec[] = [
+  { name: 'German Confederation', gov: 'federation', capital: 'Frankfurt', culture: 'German', parts: ['Germany'] },
+  { name: 'Duchies of Parma and Modena', culture: 'Italian', parts: ['Italy'] },
+  { name: 'United States', gov: 'republic', capital: 'Washington', culture: 'American', parts: ['United States of America'] },
+  { name: 'United Kingdom', capital: 'London', culture: 'British', parts: ['United Kingdom', 'Ireland', 'Malta'],
+    colonies: [
+      { name: 'British North America', parts: ['Canada'] },
+      { name: 'East India Company', parts: ['India', 'Bangladesh'] },
+      { name: 'British Ceylon', parts: ['Sri Lanka'] },
+      { name: 'Cape Colony', parts: [{ c: 'South Africa', in: [17.5, -35, 17.5, -28, 24, -29.5, 27.5, -32.5, 27.5, -35] }] },
+      { name: 'New South Wales', parts: [{ c: 'Australia', in: [141, -39.5, 141, -25, 154, -25, 154, -39.5] }, { c: 'Australia', in: B(143.5, -44, 149, -40) }] },
+      { name: 'British West Indies', parts: ['Jamaica', 'Bahamas', 'Trinidad and Tobago', 'Guyana', 'Barbados'] },
+      { name: 'British Sierra Leone', parts: [{ c: 'Sierra Leone', in: B(-13.5, 7.8, -12.5, 9) }] },
+    ] },
+  { name: 'Kingdom of France', capital: 'Paris', culture: 'French', parts: [{ c: 'France', out: SAVOY_NICE }, 'Monaco'], colonies: [{ name: 'French Guiana', parts: [{ c: 'France', in: B(-55, 2, -51, 6) }] }, { name: 'French Senegal', parts: [{ c: 'Senegal', in: B(-17.5, 14, -15.5, 16.3) }] }] },
+  { name: 'Kingdom of Spain', capital: 'Madrid', culture: 'Spanish', parts: ['Spain', 'Andorra'],
+    colonies: [
+      { name: 'Viceroyalty of New Spain', parts: ['Mexico', 'Guatemala', 'Belize', 'Honduras', 'El Salvador', 'Nicaragua', 'Costa Rica', { c: 'United States of America', in: NEW_SPAIN_US }, { c: 'United States of America', in: FLORIDA }] },
+      { name: 'Captaincy General of Cuba', parts: ['Cuba', 'Puerto Rico', 'Dominican Rep.'] },
+      { name: 'Viceroyalty of New Granada', parts: ['Colombia', 'Venezuela', 'Ecuador', 'Panama'] },
+      { name: 'Viceroyalty of Peru', parts: ['Peru', 'Bolivia', { c: 'Chile', in: B(-76, -38, -66, -17) }] },
+      { name: 'Spanish East Indies', parts: ['Philippines', 'Guam'] },
+      { name: 'Spanish Guinea', parts: ['Eq. Guinea'] },
+    ] },
+  { name: 'United Kingdom of Portugal, Brazil and the Algarves', capital: 'Rio de Janeiro', culture: 'Portuguese', parts: ['Portugal', 'Brazil'],
+    colonies: [
+      { name: 'Portuguese Angola', parts: [{ c: 'Angola', in: B(11.5, -15, 16, -7.5) }] },
+      { name: 'Portuguese Mozambique', parts: [{ c: 'Mozambique', in: [32, -26.5, 32, -24, 35.5, -16, 40.5, -10.5, 40.8, -16, 35.5, -26.5] }] },
+      { name: 'Portuguese Guinea', parts: ['Guinea-Bissau', 'Cabo Verde'] },
+      { name: 'Portuguese Timor', parts: ['Timor-Leste'] },
+      { name: 'Macau', parts: ['Macao'] },
+    ] },
+  { name: 'United Kingdom of the Netherlands', capital: 'Amsterdam', culture: 'Dutch', parts: ['Netherlands', 'Belgium', 'Luxembourg'],
+    colonies: [{ name: 'Dutch East Indies', parts: [{ c: 'Indonesia', in: JAVA }, { c: 'Indonesia', in: MOLUCCAS }] }, { name: 'Surinam', parts: ['Suriname'] }] },
+  { name: 'Denmark', capital: 'Copenhagen', culture: 'Danish', parts: ['Denmark', { c: 'Germany', in: B(8, 53.9, 11, 55) }], colonies: [{ name: 'Danish Iceland', parts: ['Iceland', 'Faeroe Is.'] }, { name: 'Greenland', parts: [{ c: 'Greenland', in: B(-56, 59, -45, 72) }] }] },
+  { name: 'Sweden–Norway', capital: 'Stockholm', culture: 'Scandinavian', parts: ['Sweden', 'Norway'] },
+  { name: 'Swiss Confederation', gov: 'republic', culture: 'Swiss', parts: ['Switzerland', 'Liechtenstein'] },
+  { name: 'Kingdom of Prussia', capital: 'Berlin', culture: 'German', parts: [
+    { c: 'Germany', in: [5.9, 50.7, 5.9, 52.4, 9.5, 52.4, 9.5, 51.0, 7.5, 49.8, 6.2, 49.1] }, { c: 'Germany', in: [10.5, 51.7, 10.5, 54.6, 14.4, 54.6, 15.0, 51.0, 12.2, 51.3] },
+    { c: 'Poland', out: CONGRESS_POLAND }, { c: 'Russia', in: B(19.5, 54.2, 22.9, 55.3) }, { c: 'Lithuania', in: B(20.9, 55.2, 21.6, 56) }] },
+  { name: 'Kingdom of Bavaria', culture: 'German', capital: 'Munich', parts: [{ c: 'Germany', in: [8.9, 49.5, 8.9, 50.5, 12.6, 50.4, 13.8, 48.6, 13.0, 47.5, 10.0, 47.3, 9.5, 47.6] }] },
+  { name: 'Kingdom of Württemberg', culture: 'German', capital: 'Stuttgart', parts: [{ c: 'Germany', in: [8.2, 48.6, 8.2, 49.5, 10.4, 49.5, 10.5, 47.6, 8.6, 47.6] }] },
+  { name: 'Kingdom of Saxony', culture: 'German', capital: 'Dresden', parts: [{ c: 'Germany', in: [11.9, 50.6, 11.9, 51.6, 15.0, 51.4, 14.8, 50.8, 12.1, 50.2] }] },
+  { name: 'Kingdom of Hanover', culture: 'German', capital: 'Hanover', parts: [{ c: 'Germany', in: [7.0, 52.2, 6.7, 53.8, 9.0, 53.9, 11.0, 53.6, 11.3, 52.4, 10.4, 51.6, 9.1, 51.8] }] },
+  { name: 'Austrian Empire', gov: 'empire', capital: 'Vienna', culture: 'Austrian', parts: ['Austria', 'Czechia', 'Hungary', 'Slovakia', 'Slovenia', 'Croatia',
+    { c: 'Poland', in: GALICIA_PL }, { c: 'Ukraine', in: GALICIA_UA }, { c: 'Romania', in: TRANSYLVANIA }, { c: 'Serbia', in: VOJVODINA }, { c: 'Italy', in: LOMBARDY_VENETIA }, { c: 'Montenegro', in: B(18.4, 42.0, 18.9, 42.6) }] },
+  { name: 'Kingdom of Sardinia', capital: 'Turin', culture: 'Italian', parts: [{ c: 'Italy', in: PIEDMONT }, { c: 'Italy', in: SARDINIA_I }, { c: 'France', in: SAVOY_NICE }, { c: 'Italy', in: B(7.7, 43.8, 9.9, 44.6) }] },
+  { name: 'Grand Duchy of Tuscany', culture: 'Italian', capital: 'Florence', parts: [{ c: 'Italy', in: TUSCANY }] },
+  { name: 'Papal States', gov: 'theocracy', capital: 'Rome', culture: 'Italian', parts: [{ c: ['Italy', 'Vatican', 'San Marino'], in: PAPAL }] },
+  { name: 'Kingdom of the Two Sicilies', capital: 'Naples', culture: 'Italian', parts: [{ c: 'Italy', in: SOUTH_ITALY }, { c: 'Italy', in: SICILY }] },
+  { name: 'Russian Empire', gov: 'empire', capital: 'St Petersburg', culture: 'Russian', parts: [{ c: 'Russia', out: OUTER_MANCHURIA }, 'Finland', 'Åland', 'Estonia', 'Latvia', { c: 'Lithuania', out: B(20.9, 55.2, 21.6, 56) }, 'Belarus', { c: 'Ukraine', out: GALICIA_UA }, 'Moldova', 'Georgia', 'Azerbaijan', { c: 'Poland', in: CONGRESS_POLAND },
+    { c: 'Kazakhstan', in: B(50, 50.5, 87, 56) }],
+    colonies: [{ name: 'Russian America', parts: [{ c: 'United States of America', in: ALASKA }] }] },
+  { name: 'Ottoman Empire', gov: 'empire', capital: 'Constantinople', culture: 'Turkish', parts: ['Turkey', 'Greece', 'Bulgaria', 'Macedonia', 'Albania', 'Kosovo', 'Bosnia and Herz.', { c: 'Serbia', out: VOJVODINA }, 'Syria', 'Lebanon', 'Israel', 'Palestine', 'Jordan', 'Iraq', 'Cyprus', { c: 'Saudi Arabia', in: HEJAZ }, 'Kuwait', { c: 'Romania', in: B(27.5, 43.7, 29.8, 45.2) }] },
+  { name: 'Danubian Principalities', vassalOf: 'Ottoman Empire', culture: 'Romanian', capital: 'Bucharest', parts: [{ c: 'Romania', out: TRANSYLVANIA }] },
+  { name: 'Prince-Bishopric of Montenegro', gov: 'theocracy', culture: 'Montenegrin', parts: [{ c: 'Montenegro', out: B(18.4, 42.0, 18.9, 42.6) }] },
+  { name: 'Egypt', vassalOf: 'Ottoman Empire', capital: 'Cairo', culture: 'Egyptian', parts: ['Egypt', { c: 'Sudan', in: B(30, 19.5, 37, 22) }] },
+  { name: 'Regency of Tripoli', vassalOf: 'Ottoman Empire', culture: 'Libyan', capital: 'Tripoli', parts: [{ c: 'Libya', in: B(9, 29, 25.2, 33.5) }] },
+  { name: 'Beylik of Tunis', vassalOf: 'Ottoman Empire', culture: 'Tunisian', capital: 'Tunis', parts: ['Tunisia'] },
+  { name: 'Regency of Algiers', vassalOf: 'Ottoman Empire', culture: 'Algerian', capital: 'Algiers', parts: [{ c: 'Algeria', in: B(-2.2, 33, 9, 37.5) }] },
+  { name: 'Sultanate of Morocco', capital: 'Fez', culture: 'Moroccan', parts: ['Morocco'] },
+  { name: 'Emirate of Diriyah', gov: 'theocracy', culture: 'Arab', capital: 'Diriyah', parts: [{ c: 'Saudi Arabia', out: HEJAZ }, 'Qatar'] },
+  { name: 'Sultanate of Muscat', culture: 'Omani', capital: 'Muscat', parts: ['Oman', 'United Arab Emirates', { c: 'Tanzania', in: B(38.8, -7.5, 40, -4.8) }] },
+  { name: 'Yemeni imamates', gov: 'theocracy', culture: 'Yemeni', parts: ['Yemen'] },
+  { name: 'Qajar Persia', capital: 'Tehran', culture: 'Persian', parts: ['Iran', 'Armenia'] },
+  { name: 'Durrani Empire', culture: 'Afghan', capital: 'Kabul', parts: ['Afghanistan', { c: 'Pakistan', in: [60, 24, 60, 36.5, 71.5, 36.5, 71, 30.5, 69, 28.5, 67, 24] }] },
+  { name: 'Sikh Empire', capital: 'Lahore', culture: 'Punjabi', parts: [{ c: ['Pakistan', 'India'], in: SIKH }] },
+  { name: 'Emirate of Bukhara', culture: 'Uzbek', capital: 'Bukhara', parts: [{ c: ['Uzbekistan', 'Tajikistan', 'Turkmenistan'], in: B(62, 37, 70, 41) }] },
+  { name: 'Khanate of Khiva', culture: 'Uzbek', capital: 'Khiva', parts: [{ c: ['Uzbekistan', 'Turkmenistan'], in: B(56, 39.5, 62, 44) }] },
+  { name: 'Khanate of Kokand', culture: 'Uzbek', parts: [{ c: ['Uzbekistan', 'Kyrgyzstan', 'Kazakhstan', 'Tajikistan'], in: B(68, 39.5, 76, 44.5) }] },
+  { name: 'Kazakh Khanates', gov: 'tribal', culture: 'Kazakh', parts: [{ c: 'Kazakhstan', in: B(46, 40, 87, 50.5) }] },
+  { name: 'Maratha Confederacy', gov: 'oligarchy', culture: 'Marathi', capital: 'Pune', parts: [{ c: 'India', in: MARATHA }] },
+  { name: 'Rajput states', culture: 'Rajput', parts: [{ c: 'India', in: RAJPUTANA }] },
+  { name: 'Hyderabad State', culture: 'Deccani', capital: 'Hyderabad', vassalOf: 'United Kingdom', parts: [{ c: 'India', in: HYDERABAD }] },
+  { name: 'Kingdom of Nepal', culture: 'Nepali', capital: 'Kathmandu', parts: ['Nepal', { c: 'India', in: B(78, 29, 81, 31) }] },
+  { name: 'Kingdom of Bhutan', gov: 'theocracy', culture: 'Bhutanese', parts: ['Bhutan'] },
+  { name: 'Konbaung Burma', culture: 'Burmese', capital: 'Ava', parts: ['Myanmar', { c: 'India', in: B(93, 23.5, 96.5, 28) }] },
+  { name: 'Rattanakosin Kingdom', culture: 'Thai', capital: 'Bangkok', parts: ['Thailand', 'Laos', { c: 'Malaysia', in: B(99.5, 5.5, 103, 6.8) }] },
+  { name: 'Kingdom of Cambodia', vassalOf: 'Rattanakosin Kingdom', culture: 'Khmer', parts: ['Cambodia'] },
+  { name: 'Nguyễn Vietnam', culture: 'Vietnamese', capital: 'Huế', parts: ['Vietnam'] },
+  { name: 'Qing Empire', gov: 'empire', capital: 'Beijing', culture: 'Chinese', parts: ['China', 'Mongolia', 'Taiwan', 'Hong Kong', { c: 'Russia', in: OUTER_MANCHURIA }, { c: 'Kazakhstan', in: B(78, 44, 85, 48) }] },
+  { name: 'Joseon', capital: 'Hanseong', culture: 'Korean', parts: ['South Korea', 'North Korea'] },
+  { name: 'Tokugawa Shogunate', capital: 'Edo', culture: 'Japanese', parts: [{ c: 'Japan', out: B(139.5, 41.6, 146, 46) }, { c: 'Japan', in: B(139.5, 41.3, 141.5, 42.2) }] },
+  { name: 'Ethiopian Empire', culture: 'Abyssinian', capital: 'Gondar', parts: [{ c: ['Ethiopia', 'Eritrea'], in: [34.5, 7, 34.5, 15.5, 39.5, 15.8, 40.5, 11, 40, 8, 37, 6.5] }] },
+  { name: 'Funj Sultanate', culture: 'Sudanese', capital: 'Sennar', parts: [{ c: 'Sudan', in: B(32, 11, 36.5, 16.5) }] },
+  { name: 'Sultanate of Darfur', culture: 'Fur', parts: [{ c: 'Sudan', in: B(22, 10, 27.5, 16) }] },
+  { name: 'Sultanate of Wadai', culture: 'Maba', parts: [{ c: 'Chad', in: B(18, 11, 22.5, 16) }] },
+  { name: 'Bornu Empire', culture: 'Kanuri', parts: [{ c: ['Nigeria', 'Niger', 'Chad', 'Cameroon'], in: B(11.5, 10.5, 16, 15) }] },
+  { name: 'Sokoto Caliphate', gov: 'theocracy', culture: 'Fulani', capital: 'Sokoto', parts: [{ c: ['Nigeria', 'Niger'], in: B(3.5, 8.5, 11.5, 14) }] },
+  { name: 'Oyo Empire', culture: 'Yoruba', parts: [{ c: ['Nigeria', 'Benin'], in: B(2.7, 7, 5.5, 9.5) }] },
+  { name: 'Kingdom of Dahomey', culture: 'Fon', capital: 'Abomey', parts: [{ c: ['Benin', 'Togo'], in: B(1, 6, 2.7, 8) }] },
+  { name: 'Ashanti Empire', culture: 'Akan', capital: 'Kumasi', parts: [{ c: ['Ghana', "Côte d'Ivoire"], in: B(-3.5, 5.5, 0.5, 8.5) }] },
+  { name: 'Bambara Empire', culture: 'Bambara', capital: 'Ségou', parts: [{ c: 'Mali', in: B(-9, 12, -4, 15) }] },
+  { name: 'Imamate of Futa Jallon', gov: 'theocracy', culture: 'Fula', parts: [{ c: 'Guinea', in: B(-13.5, 10, -10.5, 12.3) }] },
+  { name: 'Mossi kingdoms', culture: 'Mossi', parts: [{ c: 'Burkina Faso', in: B(-3, 11, 1, 13.5) }] },
+  { name: 'Kingdom of Kongo', culture: 'Kongo', parts: [{ c: ['Angola', 'Dem. Rep. Congo'], in: B(13, -7.5, 16.5, -4.5) }] },
+  { name: 'Kingdom of Buganda', culture: 'Ganda', parts: [{ c: 'Uganda', in: B(31, -1, 33.5, 1.5) }] },
+  { name: 'Kingdom of Imerina', culture: 'Malagasy', capital: 'Antananarivo', parts: [{ c: 'Madagascar', in: B(45.5, -21, 48.5, -17) }] },
+  { name: 'Zulu Kingdom', culture: 'Zulu', parts: [{ c: 'South Africa', in: B(29.5, -29.5, 32.9, -26.8) }] },
+  { name: 'Haiti', gov: 'republic', capital: 'Port-au-Prince', culture: 'Haitian', parts: ['Haiti'] },
+  { name: 'United Provinces of the Río de la Plata', gov: 'republic', capital: 'Buenos Aires', culture: 'Argentine', parts: [{ c: 'Argentina', in: B(-70, -39, -53, -21) }, 'Uruguay'] },
+  { name: 'Paraguay', gov: 'authoritarian', capital: 'Asunción', culture: 'Paraguayan', parts: ['Paraguay'] },
+];
+
+const STATES_1914: StateSpec[] = [
+  { name: 'United Kingdom', capital: 'London', culture: 'British', parts: ['United Kingdom', 'Ireland', 'Malta'],
+    colonies: [
+      { name: 'British Raj', parts: ['India', 'Pakistan', 'Bangladesh', 'Myanmar'] },
+      { name: 'British Ceylon', parts: ['Sri Lanka'] },
+      { name: 'British Malaya', parts: ['Malaysia', 'Singapore', 'Brunei'] },
+      { name: 'Hong Kong', parts: ['Hong Kong'] },
+      { name: 'Egypt', parts: ['Egypt'] },
+      { name: 'Anglo-Egyptian Sudan', parts: ['Sudan', 'S. Sudan'] },
+      { name: 'British West Africa', parts: ['Nigeria', 'Ghana', 'Sierra Leone', 'Gambia'] },
+      { name: 'British East Africa', parts: ['Kenya', 'Uganda'] },
+      { name: 'Rhodesia', parts: ['Zambia', 'Zimbabwe', 'Malawi', 'Botswana'] },
+      { name: 'British Somaliland', parts: ['Somaliland'] },
+      { name: 'Trucial States', parts: ['Kuwait', 'Bahrain', 'Qatar', 'United Arab Emirates', { c: 'Yemen', in: ADEN }] },
+      { name: 'British West Indies', parts: ['Jamaica', 'Bahamas', 'Trinidad and Tobago', 'Guyana', 'Belize', 'Barbados', 'Falkland Is.'] },
+      { name: 'British Cyprus', parts: ['Cyprus'] },
+      { name: 'British Pacific', parts: ['Fiji', 'Solomon Is.'] },
+    ] },
+  { name: 'Dominion of Canada', vassalOf: 'United Kingdom', gov: 'democracy', capital: 'Ottawa', culture: 'Canadian', parts: ['Canada'] },
+  { name: 'Commonwealth of Australia', vassalOf: 'United Kingdom', gov: 'democracy', capital: 'Melbourne', culture: 'Australian', parts: ['Australia'], colonies: [{ name: 'Territory of Papua', parts: [{ c: 'Papua New Guinea', in: B(141, -11, 151, -6.5) }] }] },
+  { name: 'Dominion of New Zealand', vassalOf: 'United Kingdom', gov: 'democracy', capital: 'Wellington', culture: 'New Zealander', parts: ['New Zealand'] },
+  { name: 'Union of South Africa', vassalOf: 'United Kingdom', gov: 'democracy', capital: 'Pretoria', culture: 'South African', parts: ['South Africa', 'Lesotho', 'eSwatini'] },
+  { name: 'French Third Republic', gov: 'democracy', capital: 'Paris', culture: 'French', parts: [{ c: 'France', out: ALSACE_LORRAINE }, 'Monaco', 'Andorra'],
+    colonies: [
+      { name: 'French Algeria', parts: ['Algeria'] },
+      { name: 'French North Africa', parts: ['Tunisia', { c: 'Morocco', out: B(-6.5, 34.9, -1.8, 35.95) }] },
+      { name: 'French West Africa', parts: ['Mauritania', 'Senegal', 'Mali', 'Guinea', "Côte d'Ivoire", 'Burkina Faso', 'Niger', 'Benin'] },
+      { name: 'French Equatorial Africa', parts: ['Chad', 'Central African Rep.', 'Congo', 'Gabon'] },
+      { name: 'French Madagascar', parts: ['Madagascar', 'Comoros'] },
+      { name: 'French Somaliland', parts: ['Djibouti'] },
+      { name: 'French Indochina', parts: ['Vietnam', 'Laos', 'Cambodia'] },
+      { name: 'French Pacific', parts: ['New Caledonia', 'Fr. Polynesia'] },
+    ] },
+  { name: 'German Empire', gov: 'empire', capital: 'Berlin', culture: 'German', parts: ['Germany', { c: 'France', in: ALSACE_LORRAINE }, { c: 'Poland', out: CONGRESS_POLAND }, { c: 'Russia', in: B(19.5, 54.2, 22.9, 55.3) }, { c: 'Lithuania', in: B(20.9, 55.2, 21.6, 56) }],
+    colonies: [
+      { name: 'German South West Africa', parts: ['Namibia'] },
+      { name: 'German East Africa', parts: ['Tanzania', 'Rwanda', 'Burundi'] },
+      { name: 'Kamerun', parts: ['Cameroon'] },
+      { name: 'Togoland', parts: ['Togo'] },
+      { name: 'German New Guinea', parts: [{ c: 'Papua New Guinea', in: B(141, -6.5, 156, 0) }] },
+    ] },
+  { name: 'Austria-Hungary', gov: 'empire', capital: 'Vienna', culture: 'Austrian', parts: ['Austria', 'Hungary', 'Czechia', 'Slovakia', 'Slovenia', 'Croatia', 'Bosnia and Herz.', { c: 'Poland', in: GALICIA_PL }, { c: 'Ukraine', in: GALICIA_UA }, { c: 'Romania', in: TRANSYLVANIA }, { c: 'Italy', in: TRENTINO_TRIESTE }, { c: 'Serbia', in: VOJVODINA }, { c: 'Montenegro', in: B(18.4, 42.0, 18.9, 42.6) }] },
+  { name: 'Kingdom of Italy', capital: 'Rome', culture: 'Italian', parts: [{ c: 'Italy', out: TRENTINO_TRIESTE }, 'San Marino', 'Vatican'],
+    colonies: [{ name: 'Italian Libya', parts: ['Libya'] }, { name: 'Italian East Africa', parts: ['Eritrea', 'Somalia'] }] },
+  { name: 'Kingdom of Spain', capital: 'Madrid', culture: 'Spanish', parts: ['Spain'], colonies: [{ name: 'Spanish Africa', parts: ['W. Sahara', 'Eq. Guinea', { c: 'Morocco', in: B(-6.5, 34.9, -1.8, 35.95) }] }] },
+  { name: 'Portuguese Republic', gov: 'republic', capital: 'Lisbon', culture: 'Portuguese', parts: ['Portugal'],
+    colonies: [{ name: 'Portuguese Africa', parts: ['Angola', 'Mozambique', 'Guinea-Bissau', 'Cabo Verde', 'São Tomé and Principe'] }, { name: 'Portuguese Asia', parts: ['Timor-Leste', 'Macao'] }] },
+  { name: 'Kingdom of Belgium', capital: 'Brussels', culture: 'Belgian', parts: ['Belgium'], colonies: [{ name: 'Belgian Congo', parts: ['Dem. Rep. Congo'] }] },
+  { name: 'Kingdom of the Netherlands', capital: 'Amsterdam', culture: 'Dutch', parts: ['Netherlands'], colonies: [{ name: 'Dutch East Indies', parts: ['Indonesia'] }, { name: 'Surinam', parts: ['Suriname'] }] },
+  { name: 'Luxembourg', culture: 'Luxembourgish', parts: ['Luxembourg'] },
+  { name: 'Switzerland', gov: 'democracy', culture: 'Swiss', parts: ['Switzerland', 'Liechtenstein'] },
+  { name: 'Denmark', capital: 'Copenhagen', culture: 'Danish', parts: ['Denmark', 'Iceland', 'Faeroe Is.'], colonies: [{ name: 'Greenland', parts: ['Greenland'] }] },
+  { name: 'Sweden', capital: 'Stockholm', culture: 'Swedish', parts: ['Sweden'] },
+  { name: 'Norway', capital: 'Oslo', culture: 'Norwegian', parts: ['Norway'] },
+  { name: 'Russian Empire', gov: 'empire', capital: 'St Petersburg', culture: 'Russian', parts: [{ c: 'Russia', out: B(141.5, 45.8, 145, 50) }, 'Finland', 'Åland', 'Estonia', 'Latvia', { c: 'Lithuania', out: B(20.9, 55.2, 21.6, 56) }, 'Belarus', { c: 'Ukraine', out: GALICIA_UA }, 'Moldova', 'Georgia', 'Armenia', 'Azerbaijan', 'Kazakhstan', 'Uzbekistan', 'Turkmenistan', 'Kyrgyzstan', 'Tajikistan', { c: 'Poland', in: CONGRESS_POLAND }, { c: 'Turkey', in: B(41.5, 39.8, 44, 41.5) }] },
+  { name: 'Ottoman Empire', gov: 'empire', capital: 'Constantinople', culture: 'Turkish', parts: [{ c: 'Turkey', out: B(41.5, 39.8, 44, 41.5) }, 'Syria', 'Lebanon', 'Israel', 'Palestine', 'Jordan', 'Iraq', { c: 'Saudi Arabia', in: HEJAZ }, { c: 'Yemen', out: ADEN }] },
+  { name: 'Emirate of Nejd and Hasa', gov: 'theocracy', capital: 'Riyadh', culture: 'Arab', parts: [{ c: 'Saudi Arabia', out: HEJAZ }] },
+  { name: 'Sultanate of Muscat and Oman', culture: 'Omani', capital: 'Muscat', parts: ['Oman'] },
+  { name: 'Kingdom of Greece', capital: 'Athens', culture: 'Greek', parts: ['Greece'] },
+  { name: 'Kingdom of Bulgaria', capital: 'Sofia', culture: 'Bulgarian', parts: ['Bulgaria'] },
+  { name: 'Kingdom of Romania', capital: 'Bucharest', culture: 'Romanian', parts: [{ c: 'Romania', out: TRANSYLVANIA }] },
+  { name: 'Kingdom of Serbia', capital: 'Belgrade', culture: 'Serbian', parts: [{ c: 'Serbia', out: VOJVODINA }, 'Kosovo', 'Macedonia'] },
+  { name: 'Kingdom of Montenegro', culture: 'Montenegrin', parts: [{ c: 'Montenegro', out: B(18.4, 42.0, 18.9, 42.6) }] },
+  { name: 'Principality of Albania', culture: 'Albanian', parts: ['Albania'] },
+  { name: 'Persia', capital: 'Tehran', culture: 'Persian', parts: ['Iran'] },
+  { name: 'Emirate of Afghanistan', capital: 'Kabul', culture: 'Afghan', parts: ['Afghanistan'] },
+  { name: 'Kingdom of Nepal', culture: 'Nepali', capital: 'Kathmandu', parts: ['Nepal'] },
+  { name: 'Kingdom of Bhutan', culture: 'Bhutanese', parts: ['Bhutan'] },
+  { name: 'Tibet', gov: 'theocracy', capital: 'Lhasa', culture: 'Tibetan', parts: [{ c: 'China', in: TIBET }] },
+  { name: 'Bogd Khanate of Mongolia', gov: 'theocracy', culture: 'Mongol', parts: ['Mongolia'] },
+  { name: 'Republic of China', gov: 'republic', capital: 'Beijing', culture: 'Chinese', parts: [{ c: 'China', out: TIBET }] },
+  { name: 'Empire of Japan', gov: 'empire', capital: 'Tokyo', culture: 'Japanese', parts: ['Japan', { c: 'Russia', in: B(141.5, 45.8, 145, 50) }], colonies: [{ name: 'Korea', parts: ['South Korea', 'North Korea'] }, { name: 'Taiwan', parts: ['Taiwan'] }] },
+  { name: 'Kingdom of Siam', capital: 'Bangkok', culture: 'Thai', parts: ['Thailand'] },
+  { name: 'Ethiopian Empire', capital: 'Addis Ababa', culture: 'Abyssinian', parts: ['Ethiopia'] },
+  { name: 'Liberia', gov: 'republic', capital: 'Monrovia', culture: 'Liberian', parts: ['Liberia'] },
+  { name: 'United States', gov: 'democracy', capital: 'Washington', culture: 'American', parts: ['United States of America'], colonies: [{ name: 'American Philippines', parts: ['Philippines', 'Guam'] }, { name: 'Puerto Rico', parts: ['Puerto Rico'] }] },
+  { name: 'Mexico', gov: 'republic', capital: 'Mexico City', culture: 'Mexican', parts: ['Mexico'] },
+  ...['Guatemala', 'Honduras', 'El Salvador', 'Nicaragua', 'Costa Rica', 'Panama', 'Cuba', 'Haiti', 'Dominican Rep.', 'Colombia', 'Venezuela', 'Ecuador', 'Peru', 'Bolivia', 'Chile', 'Argentina', 'Uruguay', 'Paraguay', 'Brazil']
+    .map((n): StateSpec => ({ name: n === 'Dominican Rep.' ? 'Dominican Republic' : n, gov: 'republic', culture: n, parts: [n] })),
+];
+
+const STATES_1960: StateSpec[] = [
+  { name: 'Soviet Union', gov: 'socialist', capital: 'Moscow', culture: 'Soviet', parts: ['Russia', 'Ukraine', 'Belarus', 'Moldova', 'Estonia', 'Latvia', 'Lithuania', 'Georgia', 'Armenia', 'Azerbaijan', 'Kazakhstan', 'Uzbekistan', 'Turkmenistan', 'Kyrgyzstan', 'Tajikistan'] },
+  { name: 'Yugoslavia', gov: 'socialist', capital: 'Belgrade', culture: 'Yugoslav', parts: ['Slovenia', 'Croatia', 'Bosnia and Herz.', 'Serbia', 'Montenegro', 'Macedonia', 'Kosovo'] },
+  { name: 'Czechoslovakia', gov: 'socialist', capital: 'Prague', culture: 'Czechoslovak', parts: ['Czechia', 'Slovakia'] },
+  { name: 'West Germany', gov: 'federation', capital: 'Bonn', culture: 'German', parts: [{ c: 'Germany', out: EAST_GERMANY }] },
+  { name: 'East Germany', gov: 'socialist', capital: 'Berlin', culture: 'German', parts: [{ c: 'Germany', in: EAST_GERMANY }] },
+  { name: 'United Kingdom', gov: 'democracy', capital: 'London', culture: 'British', parts: ['United Kingdom', 'Malta'],
+    colonies: [
+      { name: 'Nigeria', parts: ['Nigeria'] }, { name: 'British West Africa', parts: ['Sierra Leone', 'Gambia'] },
+      { name: 'British East Africa', parts: ['Kenya', 'Uganda', 'Tanzania'] },
+      { name: 'Federation of Rhodesia and Nyasaland', parts: ['Zambia', 'Zimbabwe', 'Malawi'] },
+      { name: 'High Commission Territories', parts: ['Botswana', 'Lesotho', 'eSwatini'] },
+      { name: 'British Somaliland', parts: ['Somaliland'] }, { name: 'British Cyprus', parts: ['Cyprus', 'N. Cyprus'] },
+      { name: 'Aden and the Gulf protectorates', parts: [{ c: 'Yemen', in: ADEN }, 'Kuwait', 'Bahrain', 'Qatar', 'United Arab Emirates'] },
+      { name: 'British Borneo', parts: ['Brunei', { c: 'Malaysia', in: B(109.5, 0.5, 120, 7.5) }] }, { name: 'Singapore', parts: ['Singapore'] }, { name: 'Hong Kong', parts: ['Hong Kong'] },
+      { name: 'British Caribbean', parts: ['Jamaica', 'Bahamas', 'Trinidad and Tobago', 'Guyana', 'Belize', 'Barbados', 'Falkland Is.'] },
+      { name: 'British Pacific', parts: ['Fiji', 'Solomon Is.'] },
+    ] },
+  { name: 'French Fifth Republic', gov: 'democracy', capital: 'Paris', culture: 'French', parts: ['France', 'Monaco', 'Algeria'],
+    colonies: [
+      { name: 'French West Africa', parts: ['Mauritania', 'Senegal', 'Mali', "Côte d'Ivoire", 'Burkina Faso', 'Niger', 'Benin', 'Togo'] },
+      { name: 'French Equatorial Africa', parts: ['Chad', 'Central African Rep.', 'Congo', 'Gabon'] },
+      { name: 'Madagascar', parts: ['Madagascar', 'Comoros'] }, { name: 'French Somaliland', parts: ['Djibouti'] },
+      { name: 'French Pacific', parts: ['New Caledonia', 'Fr. Polynesia'] },
+    ] },
+  { name: 'Belgium', gov: 'democracy', capital: 'Brussels', culture: 'Belgian', parts: ['Belgium'], colonies: [{ name: 'Belgian Congo', parts: ['Dem. Rep. Congo', 'Rwanda', 'Burundi'] }] },
+  { name: 'Portugal', gov: 'authoritarian', capital: 'Lisbon', culture: 'Portuguese', parts: ['Portugal'],
+    colonies: [{ name: 'Portuguese Africa', parts: ['Angola', 'Mozambique', 'Guinea-Bissau', 'Cabo Verde', 'São Tomé and Principe'] }, { name: 'Portuguese Asia', parts: ['Timor-Leste', 'Macao'] }] },
+  { name: 'Spain', gov: 'authoritarian', capital: 'Madrid', culture: 'Spanish', parts: ['Spain'], colonies: [{ name: 'Spanish Africa', parts: ['W. Sahara', 'Eq. Guinea'] }] },
+  { name: 'Netherlands', gov: 'democracy', capital: 'Amsterdam', culture: 'Dutch', parts: ['Netherlands'], colonies: [{ name: 'Netherlands New Guinea', parts: [{ c: 'Indonesia', in: W_NEW_GUINEA }] }, { name: 'Surinam', parts: ['Suriname'] }] },
+  { name: 'Italy', gov: 'democracy', capital: 'Rome', culture: 'Italian', parts: ['Italy', 'San Marino', 'Vatican'], colonies: [{ name: 'Trust Territory of Somaliland', parts: ['Somalia'] }] },
+  { name: 'Denmark', gov: 'democracy', capital: 'Copenhagen', culture: 'Danish', parts: ['Denmark', 'Faeroe Is.'], colonies: [{ name: 'Greenland', parts: ['Greenland'] }] },
+  { name: 'United States', gov: 'federation', capital: 'Washington', culture: 'American', parts: ['United States of America', 'Puerto Rico', 'Guam'] },
+  { name: 'Australia', gov: 'federation', capital: 'Canberra', culture: 'Australian', parts: ['Australia'], colonies: [{ name: 'Territory of Papua and New Guinea', parts: ['Papua New Guinea'] }] },
+  { name: 'New Zealand', gov: 'democracy', capital: 'Wellington', culture: 'New Zealander', parts: ['New Zealand'], colonies: [{ name: 'Western Samoa', parts: ['Samoa'] }] },
+  { name: 'Union of South Africa', gov: 'authoritarian', capital: 'Pretoria', culture: 'South African', parts: ['South Africa', 'Namibia'] },
+  { name: "People's Republic of China", gov: 'socialist', capital: 'Beijing', culture: 'Chinese', parts: ['China'] },
+  { name: 'Republic of China', gov: 'authoritarian', capital: 'Taipei', culture: 'Taiwanese', parts: ['Taiwan'] },
+  { name: 'North Vietnam', gov: 'socialist', capital: 'Hanoi', culture: 'Vietnamese', parts: [{ c: 'Vietnam', in: B(102, 17, 110, 24) }] },
+  { name: 'South Vietnam', gov: 'authoritarian', capital: 'Saigon', culture: 'Vietnamese', parts: [{ c: 'Vietnam', in: B(102, 8, 110, 17) }] },
+  { name: 'Malaya', gov: 'federation', capital: 'Kuala Lumpur', culture: 'Malay', parts: [{ c: 'Malaysia', in: B(99, 0.5, 105, 7) }] },
+  { name: 'Indonesia', gov: 'authoritarian', capital: 'Jakarta', culture: 'Indonesian', parts: [{ c: 'Indonesia', out: W_NEW_GUINEA }] },
+  { name: 'Pakistan', gov: 'authoritarian', capital: 'Karachi', culture: 'Pakistani', parts: ['Pakistan', 'Bangladesh'] },
+  { name: 'United Arab Republic', gov: 'authoritarian', capital: 'Cairo', culture: 'Egyptian', parts: ['Egypt', 'Syria'] },
+  { name: 'Jordan', gov: 'monarchy', capital: 'Amman', culture: 'Jordanian', parts: ['Jordan', 'Palestine'] },
+  { name: 'Ethiopia', gov: 'monarchy', capital: 'Addis Ababa', culture: 'Ethiopian', parts: ['Ethiopia', 'Eritrea'] },
+  { name: 'Sudan', gov: 'authoritarian', capital: 'Khartoum', culture: 'Sudanese', parts: ['Sudan', 'S. Sudan'] },
+  { name: 'Yemen', gov: 'monarchy', capital: "Sana'a", culture: 'Yemeni', parts: [{ c: 'Yemen', out: ADEN }] },
+  { name: 'Morocco', gov: 'monarchy', capital: 'Rabat', culture: 'Moroccan', parts: ['Morocco'] },
+  { name: 'Cameroon', gov: 'republic', capital: 'Yaoundé', culture: 'Cameroonian', parts: ['Cameroon'] },
+];
+
+/** Present-day states are the Natural Earth countries, with dependencies folded into their sovereign. */
+const PRESENT_FOLD: Record<string, string> = {
+  Greenland: 'Denmark', 'Faeroe Is.': 'Denmark', 'Puerto Rico': 'United States of America', Guam: 'United States of America', 'N. Mariana Is.': 'United States of America',
+  'U.S. Virgin Is.': 'United States of America', 'American Samoa': 'United States of America', 'New Caledonia': 'France', 'Fr. Polynesia': 'France',
+  'Wallis and Futuna Is.': 'France', 'St. Pierre and Miquelon': 'France', 'St-Martin': 'France', 'St-Barthélemy': 'France', 'Fr. S. Antarctic Lands': 'France',
+  'Falkland Is.': 'United Kingdom', 'S. Geo. and the Is.': 'United Kingdom', Bermuda: 'United Kingdom', 'Cayman Is.': 'United Kingdom', 'British Virgin Is.': 'United Kingdom',
+  'Turks and Caicos Is.': 'United Kingdom', Anguilla: 'United Kingdom', Montserrat: 'United Kingdom', 'Saint Helena': 'United Kingdom', Guernsey: 'United Kingdom', Jersey: 'United Kingdom',
+  'Isle of Man': 'United Kingdom', 'Br. Indian Ocean Ter.': 'United Kingdom', 'Pitcairn Is.': 'United Kingdom', 'Hong Kong': 'China', Macao: 'China', Åland: 'Finland',
+  'W. Sahara': 'Morocco', Somaliland: 'Somalia', 'N. Cyprus': 'Cyprus', Curaçao: 'Netherlands', Aruba: 'Netherlands', 'Sint Maarten': 'Netherlands',
+  'Ashmore and Cartier Is.': 'Australia', 'Norfolk Island': 'Australia', 'Indian Ocean Ter.': 'Australia', 'Heard I. and McDonald Is.': 'Australia', 'Cook Is.': 'New Zealand', Niue: 'New Zealand',
+  'Siachen Glacier': 'India',
+};
+const PRESENT_NAME: Record<string, string> = {
+  'United States of America': 'United States', 'Dem. Rep. Congo': 'DR Congo', 'Central African Rep.': 'Central African Republic', 'Bosnia and Herz.': 'Bosnia and Herzegovina',
+  Macedonia: 'North Macedonia', 'S. Sudan': 'South Sudan', 'Eq. Guinea': 'Equatorial Guinea', 'Dominican Rep.': 'Dominican Republic', 'Solomon Is.': 'Solomon Islands',
+  eSwatini: 'Eswatini', 'Antigua and Barb.': 'Antigua and Barbuda', 'St. Kitts and Nevis': 'Saint Kitts and Nevis', 'St. Vin. and Gren.': 'Saint Vincent and the Grenadines',
+  'Marshall Is.': 'Marshall Islands', 'São Tomé and Principe': 'São Tomé and Príncipe',
+};
+const PRESENT_CAPITAL: Record<string, string> = {
+  "Russia": "Moscow",
+  "Nigeria": "Abuja",
+  "Japan": "Tokyo",
+  "Ethiopia": "Addis Ababa",
+  "Kazakhstan": "Astana",
+  "Australia": "Canberra",
+  "Canada": "Ottawa",
+  "Brazil": "Brasília",
+  "India": "Delhi",
+  "Pakistan": "Islamabad",
+  "Turkey": "Ankara",
+  "Egypt": "Cairo",
+  "Indonesia": "Jakarta",
+  "Philippines": "Manila",
+  "Vietnam": "Hanoi",
+  "Thailand": "Bangkok",
+  "South Africa": "Pretoria",
+  "DR Congo": "Kinshasa",
+  "Germany": "Berlin",
+  "Italy": "Rome",
+  "Spain": "Madrid",
+  "Ukraine": "Kiev",
+  "Poland": "Warsaw",
+  "Iran": "Tehran",
+  "Iraq": "Baghdad",
+  "Saudi Arabia": "Riyadh",
+  "Mexico": "Mexico City",
+  "Argentina": "Buenos Aires",
+  "Colombia": "Bogotá",
+  "Peru": "Lima",
+  "Venezuela": "Caracas",
+  "Chile": "Santiago",
+  "China": "Beijing",
+  "South Korea": "Seoul",
+  "North Korea": "Pyongyang",
+  "Kenya": "Nairobi",
+  "Tanzania": "Dar es Salaam",
+  "Algeria": "Algiers",
+  "Morocco": "Rabat",
+  "Sudan": "Khartoum",
+  "Afghanistan": "Kabul",
+  "Uzbekistan": "Tashkent",
+  "Bangladesh": "Dhaka",
+  "Myanmar": "Rangoon",
+  "France": "Paris",
+  "United Kingdom": "London",
+  "Mongolia": "Ulaanbaatar",
+  "Nepal": "Kathmandu",
+  "Sri Lanka": "Colombo",
+  "Malaysia": "Kuala Lumpur",
+  "Singapore": "Singapore",
+  "Taiwan": "Taipei",
+  "Syria": "Damascus",
+  "Jordan": "Amman",
+  "Israel": "Jerusalem",
+  "Lebanon": "Beirut",
+  "Yemen": "Sana'a",
+  "Oman": "Muscat",
+  "Libya": "Tripoli",
+  "Tunisia": "Tunis",
+  "Senegal": "Dakar",
+  "Mali": "Bamako",
+  "Niger": "Niamey",
+  "Chad": "N'Djamena",
+  "Ghana": "Accra",
+  "Angola": "Luanda",
+  "Zambia": "Lusaka",
+  "Zimbabwe": "Harare",
+  "Mozambique": "Maputo",
+  "Madagascar": "Antananarivo",
+  "Namibia": "Windhoek",
+  "Botswana": "Gaborone",
+  "Uganda": "Kampala",
+  "Rwanda": "Kigali",
+  "Somalia": "Mogadishu",
+  "Cameroon": "Yaoundé",
+  "Burkina Faso": "Ouagadougou",
+  "Liberia": "Monrovia",
+  "Sierra Leone": "Freetown",
+  "Guinea": "Conakry",
+  "Côte d'Ivoire": "Abidjan",
+  "Georgia": "Tbilisi",
+  "Armenia": "Yerevan",
+  "Azerbaijan": "Baku",
+  "Switzerland": "Bern",
+  "Austria": "Vienna",
+  "Czechia": "Prague",
+  "Hungary": "Budapest",
+  "Romania": "Bucharest",
+  "Bulgaria": "Sofia",
+  "Serbia": "Belgrade",
+  "Croatia": "Zagreb",
+  "Slovenia": "Ljubljana",
+  "Bosnia and Herzegovina": "Sarajevo",
+  "Albania": "Tirana",
+  "Greece": "Athens",
+  "Finland": "Helsinki",
+  "Sweden": "Stockholm",
+  "Norway": "Oslo",
+  "Denmark": "Copenhagen",
+  "Iceland": "Reykjavík",
+  "Ireland": "Dublin",
+  "Netherlands": "Amsterdam",
+  "Belgium": "Brussels",
+  "Portugal": "Lisbon",
+  "Latvia": "Riga",
+  "Estonia": "Tallinn",
+  "Lithuania": "Vilnius",
+  "Belarus": "Minsk",
+  "Moldova": "Chișinău",
+  "Slovakia": "Bratislava",
+  "Luxembourg": "Luxembourg",
+  "United States": "Washington",
+  "Cuba": "Havana",
+  "Dominican Republic": "Santo Domingo",
+  "Haiti": "Port-au-Prince",
+  "Jamaica": "Kingston",
+  "Guatemala": "Guatemala City",
+  "Honduras": "Tegucigalpa",
+  "El Salvador": "San Salvador",
+  "Nicaragua": "Managua",
+  "Costa Rica": "San José",
+  "Panama": "Panama City",
+  "Ecuador": "Quito",
+  "Bolivia": "La Paz",
+  "Paraguay": "Asunción",
+  "Uruguay": "Montevideo",
+  "Guyana": "Georgetown",
+  "Suriname": "Paramaribo",
+  "New Zealand": "Wellington",
+  "Papua New Guinea": "Port Moresby",
+  "Fiji": "Suva",
+  "Cambodia": "Phnom Penh",
+  "Laos": "Vientiane",
+  "Brunei": "Brunei",
+  "Kuwait": "Kuwait",
+  "United Arab Emirates": "Dubai",
+  "Congo": "Brazzaville",
+};
+
+function presentStates(countries: string[]): StateSpec[] {
+  const groups = new Map<string, string[]>();
+  for (const c of countries) {
+    if (c === 'Antarctica') continue;
+    const sov = PRESENT_FOLD[c] ?? c;
+    if (!groups.has(sov)) groups.set(sov, [sov]);
+    if (sov !== c) groups.get(sov)!.push(c);
+  }
+  return [...groups.entries()].map(([sov, parts]) => {
+    const name = PRESENT_NAME[sov] ?? sov;
+    return { name, parts, culture: name, capital: PRESENT_CAPITAL[name] };
+  });
+}
+
+/** States at a start date. Present-day states are derived from the country list. */
+export function statesFor(year: number, countries: string[]): StateSpec[] {
+  switch (year) {
+    case 1: return STATES_1;
+    case 1000: return STATES_1000;
+    case 1492: return STATES_1492;
+    case 1815: return STATES_1815;
+    case 1914: return STATES_1914;
+    case 1960: return STATES_1960.concat(fill1960(countries));
+    default: return presentStates(countries);
+  }
+}
+
+/** In 1960 every country not otherwise listed is an independent state under its modern name. */
+function fill1960(countries: string[]): StateSpec[] {
+  const used = new Set<string>();
+  for (const s of STATES_1960) for (const p of [...s.parts, ...(s.colonies ?? []).flatMap((c) => c.parts)]) {
+    if (typeof p === 'string') used.add(p);
+    else if (p.c && !p.in && !p.out) for (const c of [p.c].flat()) used.add(c);
+  }
+  for (const c of ['Germany', 'Vietnam', 'Malaysia', 'Indonesia', 'Yemen', 'Antarctica']) used.add(c);
+  return presentStates(countries.filter((c) => !used.has(c) && !(PRESENT_FOLD[c] && used.has(PRESENT_FOLD[c]))));
+}

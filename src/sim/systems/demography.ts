@@ -25,10 +25,10 @@ export const FISH_PER_UNIT = 3500;
 export const BASE_BIRTH = 0.045;
 
 export function forageCapacity(g: ProvinceGeo, fx: Fx = FORAGER_FX): number {
-  return FORAGE_PER_UNIT * (g.arable * 0.55 + g.forest * g.tileCount * 0.2 + g.livestock * 0.25 + g.fish * 0.35 * fx.fishing + g.tileCount * 0.04);
+  return (g.capMul ?? 1) * FORAGE_PER_UNIT * (g.arable * 0.55 + g.forest * g.tileCount * 0.2 + g.livestock * 0.25 + g.fish * 0.35 * fx.fishing + g.tileCount * 0.04);
 }
 export function farmCapacity(g: ProvinceGeo, fx: Fx): number {
-  return FARM_PER_UNIT * fx.farmYield * (g.arable * (0.7 + 0.3 * g.freshWater) + g.livestock * 0.12) + FISH_PER_UNIT * g.fish * fx.fishing;
+  return (g.capMul ?? 1) * (FARM_PER_UNIT * fx.farmYield * (g.arable * (0.7 + 0.3 * g.freshWater) + g.livestock * 0.12) + FISH_PER_UNIT * g.fish * fx.fishing);
 }
 
 /** Environmental multiplier on capacity (hook for climate/disasters). */
