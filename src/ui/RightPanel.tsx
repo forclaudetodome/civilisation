@@ -351,6 +351,14 @@ function RegionPanel({ p, compact }: { p: number; compact: boolean }) {
         {deposits.length === 0 && <div className="text-ink-3 text-[12px] pt-1">No mineral deposits.</div>}
         {deposits.map(([k, v]) => <Row key={k} label={RES_INFO[k].name} value={fmtInt(v)} />)}
       </Section>
+      {view && (
+        <Section title="Environment" defaultOpen={!compact}>
+          <Row label="Soil degradation" value={fmtPct(view.degradation[p])} hint="Lost fertility from overuse; recovers when pressure eases" />
+          <Row label="Pollution" value={fmtPct(view.pollution[p])} />
+          <Row label="Local warming" value={`${(view.climate.anomaly * (0.7 + 1.6 * Math.abs(g.cy / world.H * 2 - 1))).toFixed(1)} °C`} />
+          {view.infected[p] >= 0 && <Row label="Epidemic" value={<span className="text-danger font-semibold">Infected</span>} />}
+        </Section>
+      )}
       <Section title="Natural hazards" defaultOpen={false}>
         <Row label="Drought" value={`${Math.round(g.droughtRisk * 100)}%`} />
         <Row label="Flood" value={`${Math.round(g.floodRisk * 100)}%`} />

@@ -48,9 +48,10 @@ Each region stores aggregate geography (arable potential, climate, resources, ha
 short sea crossings (≤ 7 tiles of water) for later maritime contact.
 
 ## 2. Time
-One simulation step is one year. Systems run in a fixed order each year: demography → migration →
+One simulation step is one year. Systems run in a fixed order each year: climate → natural disasters →
+epidemics → demography → migration →
 agriculture & settlement → expansion → colonisation → economy → technology → trade (every 5 years) →
-diplomacy → religion → politics → war declarations → battles & peace → fragmentation → culture (every decade)
+diplomacy → religion → politics → war declarations → battles & peace → fragmentation → environment → culture (every decade)
 → statistics (recorded every 5 years) → polity upkeep → border snapshot (every 10 years). The simulation runs in a
 Web Worker; speed settings run 1, 5, 20 or as many years per second as the machine allows, and the map
 is redrawn from snapshots at most ~25 times per second, independent of the simulation rate.
@@ -234,6 +235,53 @@ absorbed peacefully after 50 years if they share its culture and like it.
   (grouped by landmass) may gain independence; the rate rises fivefold from the Modern era (decolonisation). Free
   regimes grant independence peacefully half the time.
 - **Migration** across borders is halved under normal policy and cut to 12% under restricted policy.
+
+## 15. Climate change
+- **Global anomaly** (°C) = natural variability + volcanic cooling + greenhouse forcing + overseer change.
+  - Natural variability: `0.35·sin(2πt/1100 + φ₁) + 0.2·sin(2πt/230 + φ₂) + 0.1·sin(2πt/70 + φ₃)` with phases from the seed.
+  - Volcanic cooling: −0.3 °C for a VEI-6 eruption and −0.8 °C for a VEI-7, decaying 30% a year.
+  - Greenhouse forcing relaxes over about 30 years towards `3 °C × log₂(CO₂/280)`.
+- **CO₂** rises by `1e-13 × Σ GDP × intensity` ppm a year and relaxes towards 280 ppm by 0.5% of the excess a year.
+  Intensity by energy regime: coal 0.8, oil/electric 1.0, nuclear/renewables 0.35, fusion 0.05.
+- **Regional warming** is `anomaly × (0.7 + 1.6·|latitude|)` (polar amplification).
+- **Crop yields** respond through `S(T) = clamp(1 − ((T − 17)/24)², 0.08, 1)`. The yield factor
+  `S(T + ΔT)/S(T)`, limited to 0.4–1.5, multiplies carrying capacity, so cold regions gain and hot ones lose.
+- **Sea level** rises towards 0.9 m per °C of sustained warming, at 0.4% of the gap a year. Low coastal regions lose up
+  to half their capacity.
+- **Droughts, floods and storms** become more frequent as the world warms.
+
+## 16. Natural disasters
+Each region rolls every year against the hazard risks computed at world generation:
+
+| Hazard | Chance per year | Effect |
+| --- | --- | --- |
+| Drought | 2% × risk × (1 + 0.3·warming) | 2–5 years at 60% capacity |
+| Flood | 1.5% × risk | 0.2–2% of people die; damage; 7% of capital lost |
+| Earthquake | 0.4% × risk | Up to ~4% die, more in cities; capital and infrastructure lost |
+| Eruption | 0.02% × risk | VEI 5/6/7 (83/15/2%); 3–30% of the region dies, neighbours hit, VEI 6–7 cool the world |
+| Tropical storm | 0.6% on warm coasts at 10–45° latitude, × (1 + 0.25·warming) | 0.1–1% die |
+
+Casualties are reduced by infrastructure (up to −50%) and health (up to −60%). Disasters add to a civilisation's
+disaster shock (decays 15% a year), which lowers satisfaction.
+
+## 17. Epidemics
+- **Outbreaks**: chance per year `1.2% × min(2, √(world urban population / 10M))`, with at most two at once.
+  The origin is a city picked in proportion to its urban population.
+- **Properties**: mortality is `0.02 + 0.28·u³` for a uniform `u`, so most are mild and a few are catastrophic.
+  Transmissibility is 0.25–0.7.
+- **Deaths per infected year**: `mortality × (1 − immunity) × (1 − medicine) × (0.6 + 0.8·urban)`, where
+  `medicine = min(0.95, 0.8·health + 0.5·sanitation)`.
+- **Spread**: to neighbouring regions with probability `transmissibility·(1 − 0.7·medicine)·(0.3 + urban)·(1 − immunity)`,
+  and from capitals along trade routes.
+- **Recovery and immunity**: regions recover with 45% chance a year and gain immunity, which fades by 4% a year.
+
+## 18. Environment
+- **Soil degradation**: `Δd = 0.0004·farming·pressure²·(0.3 + drought risk) − 0.004·d`, where pressure is people /
+  carrying capacity. It settles at a few percent in well-watered land and up to ~20% in overused drylands, and reduces
+  capacity by 60% of its value. Modern energy technology adds active restoration.
+- **Pollution** moves 10% a year towards `technology pollution factor × output per km² / $1M per km²` (capped at 1).
+  Pollution adds up to 1.5 deaths per 1,000 people a year and degrades land. Renewables and fusion carry negative
+  pollution factors.
 
 ## Assumptions & limitations (so far)
 - Economies are open only through trade links; there is no explicit commodity market or prices other than food.

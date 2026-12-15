@@ -1,5 +1,5 @@
 import type { FromWorker, ToWorker, ViewUpdate, Speed, Query, CivSummary } from '../sim/protocol';
-import type { Religion, SimEvent, TradeLink, War } from '../sim/state';
+import type { Epidemic, Religion, SimEvent, TradeLink, War } from '../sim/state';
 import { SAVE_FORMAT_VERSION } from '../config';
 import type { World, WorldSettings } from '../sim/types';
 import { Store } from './store';
@@ -17,7 +17,7 @@ export interface AppState {
   worldId: string | null;
   year: number;
   layer: LayerId;
-  climateMode: 'temperature' | 'rainfall';
+  climateMode: 'temperature' | 'rainfall' | 'warming' | 'environment';
   cultureMode: 'culture' | 'religion';
   hoverTile: number;
   selectedProvince: number;
@@ -33,6 +33,7 @@ export interface AppState {
   religions: Religion[];
   wars: War[];
   tradeLinks: TradeLink[];
+  epidemics: Epidemic[];
   cityNames: string[];
   recentEvents: SimEvent[];
   notifications: SimEvent[];
@@ -54,7 +55,7 @@ export class SimClient {
     status: 'idle', progress: '', error: null, world: null, terrain: null, worldId: null, year: 0,
     layer: 'political', climateMode: 'temperature', cultureMode: 'culture', hoverTile: -1, selectedProvince: -1,
     theme: (localStorage.getItem('civ:theme') as 'dark' | 'light') || 'dark', leftOpen: true, rightOpen: true, dialog: null, toast: null,
-    startYear: 0, view: null, civs: [], cultures: [], cityNames: [], religions: [], wars: [], tradeLinks: [], recentEvents: [], notifications: [], speed: 0,
+    startYear: 0, view: null, civs: [], cultures: [], cityNames: [], religions: [], wars: [], tradeLinks: [], epidemics: [], recentEvents: [], notifications: [], speed: 0,
     autoPause: localStorage.getItem('civ:autopause') === '1', selectedCiv: -1, focus: null,
   });
   private lastAutosave = Date.now();
@@ -81,7 +82,7 @@ export class SimClient {
       case 'ready':
         if (m.fresh) setTimeout(() => this.autosave(), 50);
         this.store.set({ status: 'ready', world: m.world, terrain: m.terrain, worldId: m.worldId, year: m.year, startYear: m.startYear, progress: '',
-          selectedProvince: -1, selectedCiv: -1, recentEvents: [], notifications: [], speed: 0, cityNames: [], cultures: [], religions: [], wars: [], tradeLinks: [], layer: 'political' });
+          selectedProvince: -1, selectedCiv: -1, recentEvents: [], notifications: [], speed: 0, cityNames: [], cultures: [], religions: [], wars: [], tradeLinks: [], epidemics: [], layer: 'political' });
         break;
       case 'view': {
         const v = m.view;
@@ -92,6 +93,7 @@ export class SimClient {
         if (v.religions) patch.religions = v.religions;
         if (v.wars) patch.wars = v.wars;
         if (v.tradeLinks) patch.tradeLinks = v.tradeLinks;
+        if (v.epidemics) patch.epidemics = v.epidemics;
         if (v.events.length) {
           patch.recentEvents = [...v.events.slice().reverse(), ...st.recentEvents].slice(0, 300);
           const major = v.events.filter((e) => e.importance >= 3);

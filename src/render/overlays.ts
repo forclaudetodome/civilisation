@@ -1,5 +1,5 @@
 import { Biome, type World } from '../sim/types';
-import { lerpRGB, SCALE_RAIN, SCALE_TEMP, type RGB } from './colors';
+import { lerpRGB, SCALE_ANOM, SCALE_RAIN, SCALE_TEMP, type RGB } from './colors';
 
 /** Per-tile overlay helper: colour every land tile (or all tiles) from a function. */
 export function tileOverlay(w: World, fn: (i: number) => RGB | null, alpha: number, includeWater = false): Uint8ClampedArray {
@@ -33,8 +33,14 @@ export function provinceOverlay(w: World, colorOf: (p: number) => RGB | null, al
   return out;
 }
 
-export function climateOverlay(w: World, mode: 'temperature' | 'rainfall', tempAnomaly = 0): Uint8ClampedArray {
-  return tileOverlay(w, (i) => mode === 'temperature'
-    ? lerpRGB(SCALE_TEMP, (w.temperature[i] + tempAnomaly + 25) / 57)
-    : lerpRGB(SCALE_RAIN, Math.sqrt(w.rainfall[i] / 3200)), 0.72, true);
+/** Regional warming for a global anomaly: amplified towards the poles (as in the simulation). */
+export const regionalWarming = (anomaly: number, y: number, H: number) => anomaly * (0.7 + 1.6 * Math.abs(y / H * 2 - 1));
+
+export function climateOverlay(w: World, mode: 'temperature' | 'rainfall' | 'warming', tempAnomaly = 0): Uint8ClampedArray {
+  return tileOverlay(w, (i) => {
+    const y = Math.floor(i / w.W);
+    if (mode === 'temperature') return lerpRGB(SCALE_TEMP, (w.temperature[i] + regionalWarming(tempAnomaly, y, w.H) + 25) / 57);
+    if (mode === 'warming') return lerpRGB(SCALE_ANOM, 0.5 + regionalWarming(tempAnomaly, y, w.H) / 8);
+    return lerpRGB(SCALE_RAIN, Math.sqrt(w.rainfall[i] / 3200));
+  }, 0.72, true);
 }

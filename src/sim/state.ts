@@ -31,6 +31,10 @@ export interface ProvState {
   gdp: Float32Array;        // output last year ($)
   controller: Int16Array;   // occupying civ during a war, -1 = controlled by its owner
   colony: Uint8Array;       // 1 = overseas colony of its owner
+  climateYield: Float32Array; // crop yield multiplier from climate change (1 = baseline climate)
+  pollution: Float32Array;  // 0..1 industrial pollution
+  infected: Int16Array;     // epidemic id or -1
+  immunity: Float32Array;   // 0..1 acquired immunity (decays)
 }
 
 export interface Culture {
@@ -126,6 +130,8 @@ export interface Civ {
   tradeGain: number;       // productivity gain from trade (0..0.25)
   atWar: number;           // number of active wars
   colonies: number;        // overseas colonial regions held
+  disasterShock: number;   // 0..1 recent disasters and epidemics (lowers satisfaction, decays)
+  emissions: number;       // fossil carbon emitted per year (relative units)
   fx: Fx;
   resources: number[];     // accessible resource amounts by Res
 }
@@ -143,7 +149,24 @@ export interface SimEvent {
   province: number;        // -1 if none
 }
 
-export interface WorldSeries { year: number[]; pop: number[]; civs: number[]; urban: number[]; farming: number[]; gdp: number[]; tech: number[]; wars: number[]; tradeLinks: number[]; religions: number[]; }
+export interface WorldSeries { year: number[]; pop: number[]; civs: number[]; urban: number[]; farming: number[]; gdp: number[]; tech: number[]; wars: number[]; tradeLinks: number[]; religions: number[]; temp: number[]; co2: number[]; }
+
+export interface ClimateState {
+  anomaly: number;         // global mean temperature anomaly (°C) relative to the generated climate
+  natural: number;         // natural variability component
+  volcanic: number;        // temporary cooling from large eruptions (≤ 0)
+  forced: number;          // warming from greenhouse gases
+  co2: number;             // atmospheric CO2 (ppm)
+  seaLevel: number;        // sea-level rise (m)
+  phases: [number, number, number];
+  overseer: number;        // anomaly added by the overseer (phase 6)
+}
+export type DisasterKind = 'drought' | 'flood' | 'earthquake' | 'volcano' | 'epidemic' | 'storm';
+export interface Disaster { year: number; province: number; kind: DisasterKind; deaths: number; }
+export interface Epidemic {
+  id: number; name: string; start: number; end: number | null; origin: number;
+  mortality: number; transmissibility: number; deaths: number; regions: number;
+}
 
 /** Bilateral relation between two civilisations (key "a:b" with a < b). */
 export interface Relation {
@@ -191,7 +214,12 @@ export interface SimState {
   wars: War[];
   tradeLinks: TradeLink[];
   battles: Battle[];        // recent battles (last ~30 years) for the map
+  climate: ClimateState;
+  disasters: Disaster[];    // recent disasters (last ~50 years)
+  epidemics: Epidemic[];
 }
+
+export const emptyWorldSeries = (): WorldSeries => ({ year: [], pop: [], civs: [], urban: [], farming: [], gdp: [], tech: [], wars: [], tradeLinks: [], religions: [], temp: [], co2: [] });
 
 export function emptyProvState(P: number): ProvState {
   return {
@@ -203,6 +231,7 @@ export function emptyProvState(P: number): ProvState {
     settled: new Int32Array(P).fill(-2147483648), droughtYears: new Uint8Array(P),
     religion: new Int16Array(P).fill(-1), capital: new Float32Array(P), gdp: new Float32Array(P),
     controller: new Int16Array(P).fill(-1), colony: new Uint8Array(P),
+    climateYield: new Float32Array(P).fill(1), pollution: new Float32Array(P), infected: new Int16Array(P).fill(-1), immunity: new Float32Array(P),
   };
 }
 
@@ -219,7 +248,9 @@ export function baseState(settings: WorldSettings, world?: World): SimState {
     cityNames: new Array(P).fill(''),
     cultures: [], religions: [], civs: [], events: [], nextEventId: 1,
     ownerSnapshots: [],
-    series: { year: [], pop: [], civs: [], urban: [], farming: [], gdp: [], tech: [], wars: [], tradeLinks: [], religions: [] },
+    series: emptyWorldSeries(),
     relations: {}, wars: [], tradeLinks: [], battles: [],
+    climate: { anomaly: 0, natural: 0, volcanic: 0, forced: 0, co2: 280, seaLevel: 0, phases: [w.seedNum % 628 / 100, (w.seedNum >>> 8) % 628 / 100, (w.seedNum >>> 16) % 628 / 100], overseer: 0 },
+    disasters: [], epidemics: [],
   };
 }

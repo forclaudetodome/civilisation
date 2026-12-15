@@ -18,7 +18,8 @@ describe('simulation', () => {
   });
   it('populations stay bounded by carrying capacity', () => {
     const s = run('bounds', 'dawn', 600);
-    for (let p = 0; p < s.prov.pop.length; p++) expect(s.prov.pop[p]).toBeLessThanOrEqual(s.prov.capacity[p] * 1.2 + 100);
+    // a sudden drought or disaster can push a region above its (reduced) capacity for a few years
+    for (let p = 0; p < s.prov.pop.length; p++) if (s.prov.droughtYears[p] === 0 && s.prov.devastation[p] < 0.05) expect(s.prov.pop[p]).toBeLessThanOrEqual(s.prov.capacity[p] * 1.2 + 100);
   });
   it('civilisations emerge from farming populations', () => {
     const s = run('emerge', 'dawn', 800);
@@ -56,5 +57,23 @@ describe('international relations', () => {
       if (c >= 0) expect(s.wars.some((w) => w.end === null && (w.attackers.includes(c) || w.defenders.includes(c)))).toBe(true);
     }
     for (const c of s.civs) if (c.alive) { expect(Number.isFinite(c.stability)).toBe(true); expect(c.atWar).toBe(s.wars.filter((w) => w.end === null && (w.attackers.includes(c.id) || w.defenders.includes(c.id))).length); }
+  });
+});
+
+describe('climate and environment', () => {
+  it('industrial economies raise CO2 and warm the planet; values stay bounded', () => {
+    const s = run('climate-test', 'modern', 150);
+    expect(s.climate.co2).toBeGreaterThan(290);
+    expect(s.climate.forced).toBeGreaterThan(0);
+    expect(Number.isFinite(s.climate.anomaly)).toBe(true);
+    for (let p = 0; p < s.prov.pop.length; p++) {
+      expect(s.prov.degradation[p]).toBeLessThanOrEqual(0.8);
+      expect(s.prov.pollution[p]).toBeLessThanOrEqual(1);
+      expect(s.prov.climateYield[p]).toBeGreaterThan(0);
+    }
+  });
+  it('disasters happen and are recorded', () => {
+    const s = run('hazard-test', 'medieval', 200);
+    expect(s.disasters.length).toBeGreaterThan(0);
   });
 });

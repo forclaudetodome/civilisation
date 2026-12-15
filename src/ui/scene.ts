@@ -1,5 +1,6 @@
 import { emptyScene, type CityMarker, type MapLabel, type MapScene, type RouteLine } from '../render/MapRenderer';
 import { climateOverlay, provinceOverlay } from '../render/overlays';
+import { SCALE_ENV } from '../render/colors';
 import { hexToRgb, lerpRGB, SCALE_ECON, SCALE_SEQ, SCALE_TECH } from '../render/colors';
 import type { AppState } from './client';
 import { wrapDx } from '../sim/grid';
@@ -88,9 +89,17 @@ export function buildScene(st: AppState, hoverTile: number): MapScene {
   const layer = st.layer;
   const P = w.provinces.length;
 
-  if (layer === 'climate') {
-    const c = cached('climate', st.climateMode + st.worldId, () => climateOverlay(w, st.climateMode));
+  if (layer === 'climate' && st.climateMode !== 'environment') {
+    const anom = v ? Math.round(v.climate.anomaly * 10) / 10 : 0;
+    const c = cached('climate', `${st.climateMode}:${anom}:${st.worldId}`, () => climateOverlay(w, st.climateMode as 'temperature' | 'rainfall' | 'warming', anom));
     sc.overlay = c.overlay; sc.overlayVersion = c.version;
+  }
+  if (layer === 'climate' && st.climateMode === 'environment' && v) {
+    const c = cached('environment', `${v.year}:${st.worldId}`, () => provinceOverlay(w, (p) => {
+      const d = Math.max(v.degradation[p] * 1.6, v.pollution[p]);
+      return d < 0.02 ? null : lerpRGB(SCALE_ENV, Math.min(1, d));
+    }, 0.8));
+    sc.overlay = c.overlay; sc.overlayVersion = c.version; sc.dimTerrain = 1;
   }
   if (layer === 'resources') { sc.showResources = true; sc.showProvinceBorders = true; }
 
@@ -149,6 +158,11 @@ export function buildScene(st: AppState, hoverTile: number): MapScene {
       sc.occupied = v.controller;
       sc.fronts = warFronts(st);
       sc.battles = v.battles.map((b) => ({ x: w.provinces[b.province].cx + 0.5, y: w.provinces[b.province].cy + 0.5, age: v.year - b.year, size: Math.min(1, Math.log10(1 + b.size) / 5) }));
+    }
+    if (layer === 'political' || layer === 'climate' || layer === 'population') {
+      const hz = v.disasters.filter((d) => v.year - d.year < 6).map((d) => ({ x: w.provinces[d.province].cx + 0.5, y: w.provinces[d.province].cy + 0.5, age: v.year - d.year, kind: d.kind as string }));
+      for (let p = 0; p < P; p++) if (v.infected[p] >= 0) hz.push({ x: w.provinces[p].cx + 0.5, y: w.provinces[p].cy + 0.5, age: 0, kind: 'epidemic' });
+      sc.hazards = hz;
     }
     if (layer !== 'physical' && layer !== 'climate' && layer !== 'resources') sc.owners = v.owner;
     if (layer === 'political') sc.owners = v.owner;

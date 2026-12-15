@@ -13,7 +13,7 @@ import { grantEra } from './systems/technology';
 import { stepYear } from './engine';
 import { farmCapacity } from './systems/demography';
 import { GOVS, eraTaxFactor } from './government';
-import type { GovType, Religion } from './state';
+import { emptyWorldSeries, type GovType, type Religion } from './state';
 import { placeName, word } from './names';
 import { civColor } from './identity';
 import { KSTAR_EXPORT, BASE_Y, ENERGY_MULT } from './systems/economy';
@@ -106,7 +106,8 @@ export function createScenario(settings: WorldSettings): SimState {
     s.year = y0;
     s.events = []; s.nextEventId = 1;
     for (const c of s.civs) { c.events = []; c.series = { year: [], pop: [], territory: [], gdp: [], tech: [], stability: [], military: [] }; c.founded = Math.min(c.founded, y0); c.govHistory = [{ year: y0, gov: c.government }]; c.govSince = y0 - 30; }
-    s.series = { year: [], pop: [], civs: [], urban: [], farming: [], gdp: [], tech: [], wars: [], tradeLinks: [], religions: [] };
+    s.series = emptyWorldSeries();
+    s.disasters = []; s.epidemics = []; s.prov.infected.fill(-1);
     s.ownerSnapshots = [];
     // wars, alliances and battles of the warm-up are not part of the record
     s.wars = []; s.battles = []; s.relations = {}; s.prov.controller.fill(-1);
