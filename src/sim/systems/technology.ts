@@ -1,7 +1,7 @@
 import type { Ctx } from '../context';
 import type { Civ, SimState } from '../state';
 import { BASE_FX, type Fx } from '../fx';
-import { TECHS, TECH_COUNT, TECH_REQ_IDX, ERA_TECH_COUNT, techCost, TECH_INDEX, type Tech } from '../techs';
+import { TECHS, TECH_COUNT, TECH_REQ_IDX, ERA_TECH_COUNT, techCost, eraCost, TECH_INDEX, type Tech } from '../techs';
 import { ERAS, Res } from '../types';
 
 /** Derive a civilisation's effect multipliers from its known technologies and its spending. */
@@ -95,6 +95,7 @@ export function grantTech(ctx: Ctx, civ: Civ, i: number, how: 'discovered' | 'ad
  * RESEARCH. Research capacity grows with population (sub-linearly), the share of people freed from
  * farming, education, cities, stability and institutions:
  *   RP = 0.4·(pop/10k)^0.55 · (0.3 + 0.9·nonAg) · (0.4 + edu/6) · (0.6 + 0.6·stability) · fx.research · (1 + 2·tech sector share)
+ *        · √max(1, GDP per person / $1,000)
  * Points are spread over the three most favoured available technologies. Preferences follow
  * circumstances (coastal → navigation, at war → military, hungry → agriculture, resources → industry),
  * and technologies already known by contacts are favoured and cheaper (diffusion). Weights are scaled
@@ -108,7 +109,9 @@ export function technologySystem(ctx: Ctx) {
     const nonAg = 1 - civ.agShare;
     const techShare = civ.gdp > 0 ? civ.sectors[7] / civ.gdp : 0;
     const rp = 0.4 * Math.pow(civ.pop / 1e4, 0.55) * (0.3 + 0.9 * nonAg) * (0.4 + civ.education / 6) * (0.6 + 0.6 * civ.stability)
-      * civ.fx.research * (1 + 2 * techShare);
+      * civ.fx.research * (1 + 2 * techShare)
+      // rich societies fund universities, laboratories and R&D far beyond what population alone suggests
+      * Math.sqrt(Math.max(1, civ.gdpPC / 1000));
     const boosted = s.year < civ.boostUntil ? rp * civ.researchBoost : rp;
     civ.researchRate = boosted;
     const contacts = contactsOf(s, civ);
@@ -125,7 +128,7 @@ export function technologySystem(ctx: Ctx) {
       let w = 1 + known * 2 + preference(s, civ, t);
       if (!resourceOk(civ, t)) w *= 0.3;
       // researchers favour what is within reach: far more expensive ideas are pursued less
-      w *= Math.min(1.5, Math.pow((50 * Math.pow(2.03, civ.era + 1)) / cost, 0.7));
+      w *= Math.min(1.5, Math.pow(eraCost(civ.era + 1) / cost, 0.7));
       cands.push({ i, w, cost });
     }
     if (!cands.length) continue;

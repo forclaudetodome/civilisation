@@ -147,6 +147,7 @@ function RelationsSection({ civ, detail }: { civ: Summary; detail: CivDetail | n
       {civ.overlord >= 0 && <Row label="Vassal of" value={<CivLink id={civ.overlord} />} />}
       {vassals.length > 0 && <Row label="Vassals" value={<span className="flex flex-col items-end gap-0.5">{vassals.map((v) => <CivLink key={v.id} id={v.id} />)}</span>} />}
       <Row label="Allies" value={allies.length ? <span className="flex flex-col items-end gap-0.5">{allies.map((r) => <CivLink key={r.other} id={r.other} />)}</span> : 'None'} />
+      {civ.crisis > 0.01 && <Row label={<span className="text-danger">Economic crisis</span>} value={`−${Math.round(civ.crisis * 100)}% output`} hint="Output lost to an economic crisis; it fades by a fifth each year" />}
       <Row label="Trade" value={`${fmtMoney(civ.tradeVolume)} / yr`} hint="Total value of trade with all partners; raises productivity" />
       {civ.colonies > 0 && <Row label="Colonial regions" value={civ.colonies} />}
       {active.length > 0 && <div className="label mt-3 mb-1">At war</div>}

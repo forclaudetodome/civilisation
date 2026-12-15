@@ -131,6 +131,7 @@ export interface Civ {
   atWar: number;           // number of active wars
   colonies: number;        // overseas colonial regions held
   disasterShock: number;   // 0..1 recent disasters and epidemics (lowers satisfaction, decays)
+  crisis: number;          // 0..0.3 output lost to an economic crisis (decays)
   emissions: number;       // fossil carbon emitted per year (relative units)
   researchBoost: number;   // research multiplier set by the overseer
   boostUntil: number;      // year the boost ends

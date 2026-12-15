@@ -114,15 +114,17 @@ export function tradeSystem(ctx: Ctx) {
 }
 
 /** Opinion target for a pair; see module comment. */
-function opinionTarget(s: SimState, a: Civ, b: Civ, r: Relation, border: number, trade: number): number {
-  let t = 0.05;
+function opinionTarget(s: SimState, a: Civ, b: Civ, r: Relation, border: number, trade: number, claims: number): number {
+  let t = 0;
+  // irredentism: regions of one's own people ruled by the other side
+  t -= Math.min(0.35, 0.05 * claims);
   if (a.culture === b.culture) t += 0.25;
   if (a.religion >= 0 && a.religion === b.religion) t += 0.2;
   else if (a.religion >= 0 && b.religion >= 0) {
     const tol = (s.religions[a.religion].tolerance + s.religions[b.religion].tolerance) / 2;
     t -= 0.2 * (1 - tol);
   }
-  t -= Math.min(0.3, 0.03 * border);
+  t -= Math.min(0.4, 0.05 * border);
   t += Math.min(0.3, 3 * trade / Math.max(1, Math.min(a.gdp, b.gdp)));
   if (r.alliance) t += 0.15;
   t -= 0.5 * Math.exp(-(s.year - r.lastWar) / 60);
@@ -140,6 +142,7 @@ export function diplomacySystem(ctx: Ctx) {
     const tradeOf = new Map<string, number>();
     for (const t of s.tradeLinks) tradeOf.set(relKey(t.a, t.b), t.volume);
     const done = new Set<string>();
+    const held = culturalHoldings(s);
     for (const a of s.civs) {
       if (!a.alive) continue;
       const pairs = new Map(neighboursOf(s, a.id));
@@ -150,7 +153,7 @@ export function diplomacySystem(ctx: Ctx) {
         done.add(key);
         const b = s.civs[bid]; if (!b.alive) continue;
         const r = rel(s, a.id, b.id);
-        const target = opinionTarget(s, a, b, r, border, tradeOf.get(key) ?? 0);
+        const target = opinionTarget(s, a, b, r, border, tradeOf.get(key) ?? 0, claimsOf(held, a, b) + claimsOf(held, b, a));
         r.opinion = Math.max(-1, Math.min(1, r.opinion + (target - r.opinion) * 0.3 + rng.normal() * 0.05));
         const allies = (id: number) => alliesOf(s, id).length;
         if (!r.alliance && r.opinion > 0.4 && !atWarWith(s, a.id, b.id) && a.overlord < 0 && b.overlord < 0
@@ -180,12 +183,39 @@ export function diplomacySystem(ctx: Ctx) {
     const tribute = 0.15 * v.revenue;
     v.treasury -= tribute; o.treasury += tribute;
     const r = rel(s, v.id, o.id);
+    // emancipation: free states let vassals go; any overlord may release one that has grown strong
+    const free = ['democracy', 'federation', 'republic'].includes(o.government);
+    if (s.year - r.since > 30 && v.culture !== o.culture && rng.chance((free ? 0.006 : 0.001) + (v.military > 0.5 * o.military ? 0.006 : 0))) {
+      v.overlord = -1;
+      r.opinion = Math.max(r.opinion, 0.2);
+      ctx.emit('diplomacy', 2, `${v.name} regains full sovereignty`, `${o.name} releases ${v.name} from vassalage${free ? ' under pressure from its own citizens' : ''}.`, [v.id, o.id], v.capital);
+      continue;
+    }
     if (v.culture === o.culture && r.opinion > 0.4 && s.year - r.since > 50 && rng.chance(0.01)) {
       for (let p = 0; p < s.prov.owner.length; p++) if (s.prov.owner[p] === v.id) s.prov.owner[p] = o.id;
       ctx.emit('diplomacy', 2, `${o.name} absorbs ${v.name}`, `After generations as a loyal vassal, ${v.name} is peacefully integrated into ${o.name}.`, [o.id, v.id], v.capital);
       v.overlord = -1;
     }
   }
+}
+
+/** For each civilisation, how many of its regions belong to each culture. */
+export function culturalHoldings(s: SimState): Map<number, Map<number, number>> {
+  const out = new Map<number, Map<number, number>>();
+  const pr = s.prov;
+  for (let p = 0; p < pr.owner.length; p++) {
+    const o = pr.owner[p], cu = pr.culture[p];
+    if (o < 0 || cu < 0 || pr.pop[p] <= 0) continue;
+    let m = out.get(o);
+    if (!m) out.set(o, (m = new Map()));
+    m.set(cu, (m.get(cu) ?? 0) + 1);
+  }
+  return out;
+}
+/** Regions of a's ruling culture held by b (a "claim" when the cultures differ). */
+export function claimsOf(held: Map<number, Map<number, number>>, a: Civ, b: Civ): number {
+  if (a.culture === b.culture) return 0;
+  return held.get(b.id)?.get(a.culture) ?? 0;
 }
 
 /** Make `vassal` a vassal of `overlord`; it leaves its alliances. */

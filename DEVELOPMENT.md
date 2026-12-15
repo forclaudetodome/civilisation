@@ -11,7 +11,7 @@
 | 5. Advanced simulation: diffusion, climate change, disasters, environment, demography | **Done** |
 | 6. God-mode interventions + intervention history | **Done** |
 | 7. Visualisation & polish: all map layers, timeline, historical playback, statistics, comparison | **Done** |
-| 8. Testing & balancing over thousands of years | Next |
+| 8. Testing & balancing over thousands of years | **Done** |
 
 ## Architecture
 
@@ -57,9 +57,9 @@ Key decisions:
 - **Determinism.** Same seed + settings → same world. Simulation randomness will flow from an RNG stored in the state.
 
 ## Known issues
-- Saves from earlier phases (format < 5) cannot be resumed; the app says so and the world can be regenerated from its seed.
-- Technology pacing varies widely between seeds; the agricultural share plateaus around 60% in early industrial states.
-- Some very advanced civilisations stay at their food carrying capacity with ~60% of workers farming.
+- Saves from earlier phases (format < 6) cannot be resumed; the app says so and the world can be regenerated from its seed.
+- Technology pacing varies between seeds (Industrial era between about 700 and 2000 CE in Dawn runs).
+- The Modern scenario starts with fully transitioned fertility, so its population grows slowly at first.
 - Wars are usually short (2–10 years); fronts are drawn between regions, without army units.
 
 - Terrain softens at the highest zoom levels (texture is ~14 px per tile on medium maps).
@@ -69,9 +69,21 @@ Key decisions:
 
 - `npm test` runs determinism, bounds, emergence, per-scenario sanity and technology-progress tests.
 - `npm run sim -- <seed> <scenario> <years>` runs a headless simulation and prints a decade-by-decade summary.
-  With Phase 4 systems a medium world costs about 1.6–3 ms per simulated year (7,000 years ≈ 12 s).
+- `npm run diag -- <seed> <scenario> <years> <every>` prints balancing diagnostics (population vs capacity, vital
+  rates, farming share, urbanisation, eras, wars, climate). `SIZE=small|large|huge` picks the map size.
+- Costs per simulated year (Phase 8): small ≈ 1.4 ms, medium ≈ 2.5–3 ms (Dawn) to 6 ms (Modern), large ≈ 5.5 ms,
+  huge ≈ 8 ms. A 7,000-year Dawn run on a medium map takes about 20 s headless.
+
+### Balancing reference (Phase 8, medium map, Dawn, seeds amber / coral-bay / teal-fjord)
+- Bronze Age ≈ 3600 BCE, Iron Age ≈ 2900–2200 BCE, Classical ≈ 2200–1500 BCE, Industrial ≈ 700–2000 CE.
+- Pre-industrial worlds sit at 90–100% of carrying capacity with ~77% of people farming; after industrialisation
+  farming falls below 10%, urbanisation reaches ~70% and populations level off at ~80% of capacity.
+- Wars keep starting in every era (roughly 10–150 per 700 years); states rise, fragment and fall throughout.
 
 ## Next priorities
 
-Phase 8: long-run balancing and tests over thousands of years: the agricultural share of advanced states (see
-Known issues), technology pacing between seeds, war length, and performance on large and huge maps.
+All eight phases are complete. Candidate improvements:
+- Army units and naval battles instead of region-to-region fronts.
+- Seasons and monthly time steps; age-structured populations instead of the crude birth/death proxy.
+- Commodity markets and prices; finer-grained trade goods.
+- A web build that can be hosted as a static site.

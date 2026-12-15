@@ -111,7 +111,10 @@ export function createScenario(settings: WorldSettings): SimState {
     s.ownerSnapshots = [];
     // wars, alliances and battles of the warm-up are not part of the record
     s.wars = []; s.battles = []; s.relations = {}; s.prov.controller.fill(-1);
-    for (const c of s.civs) { c.atWar = 0; c.warExhaustion = 0; c.overlord = -1; }
+    for (const c of s.civs) { c.atWar = 0; c.warExhaustion = 0; c.overlord = -1; c.crisis = 0; }
+    // the atmosphere at the start date (CO2 from fossil fuels burnt before the record begins)
+    const co2Start = settings.scenario === 'modern' ? 317 : settings.scenario === 'industrial' ? 284 : 0;
+    if (s.climate.co2 < co2Start) { s.climate.co2 = co2Start; s.climate.forced = 0.6 * 3 * Math.log2(co2Start / 280); }
     ctx.rng = new Rng(s.rng);
   }
   statsSystem(ctx, true);

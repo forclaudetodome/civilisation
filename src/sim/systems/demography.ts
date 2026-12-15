@@ -94,11 +94,11 @@ export function demographySystem(ctx: Ctx) {
       fpc += (avg - fpc) * Math.min(0.6, 0.2 + pr.infra[p] * 0.5);
       pr.foodPC[p] = fpc;
     }
-    const b = BASE_BIRTH * birthTransition(s, p) * Math.min(1.05, Math.max(0.4, 0.55 + 0.45 * fpc));
+    const b = BASE_BIRTH * birthTransition(s, p) * Math.min(1.05, Math.max(0.4, 0.55 + 0.45 * fpc)) * crowding(s, p);
     const le = lifeExpectancy(fx.health);
     const base = (1 / le) * (0.55 + 0.45 * Math.min(1, b / BASE_BIRTH));
     const famine = 0.25 * Math.pow(Math.max(0, 1 - fpc), 1.5);
-    const urbanDisease = 0.012 * pr.urban[p] * (1 - fx.sanitation);
+    const urbanDisease = 0.012 * pr.urban[p] * (1 - fx.sanitation) * (1 - 0.7 * Math.min(1, Math.max(0, fx.health - 0.3) / 0.5));
     const d = base + famine + urbanDisease + pr.devastation[p] * 0.02 + pr.pollution[p] * 0.0015;
     pr.births[p] = b; pr.deaths[p] = d;
     let np = pop * (1 + b - d);
@@ -107,7 +107,7 @@ export function demographySystem(ctx: Ctx) {
     if (np === 0) { pr.culture[p] = pr.owner[p] >= 0 ? pr.culture[p] : -1; pr.urban[p] = 0; }
     // urbanisation follows the non-agricultural labour share, limited by technology
     const nonAg = 1 - pr.agShare[p];
-    const target = Math.min(fx.urbanCap, nonAg * 0.75) * pr.farming[p];
+    const target = Math.min(fx.urbanCap, nonAg * 0.85) * pr.farming[p];
     pr.urban[p] += (target - pr.urban[p]) * 0.03;
     // devastation heals slowly
     if (pr.devastation[p] > 0) pr.devastation[p] = Math.max(0, pr.devastation[p] - 0.04);
@@ -116,14 +116,31 @@ export function demographySystem(ctx: Ctx) {
 }
 
 /**
+ * Crowding: in societies that have been through the demographic transition, fertility falls further as a
+ * region fills up (housing, cost of raising children), from 70% of carrying capacity down to a quarter of
+ * the transitioned rate at capacity. Pre-transition societies are limited by food alone.
+ */
+function crowding(s: SimState, p: number) {
+  const o = s.prov.owner[p];
+  if (o < 0) return 1;
+  const cap = s.prov.capacity[p];
+  if (cap <= 0) return 1;
+  const t = transitionLevel(s, p);
+  const fill = Math.max(0, Math.min(1, (s.prov.pop[p] / cap - 0.7) / 0.3));
+  return 1 - 0.75 * t * fill;
+}
+
+/**
  * Demographic transition: fertility falls as schooling, urbanisation, wealth and contraception spread
  * (down to ~28% of the traditional level, i.e. ≈1.3% crude birth rate).
  */
 function birthTransition(s: SimState, p: number) {
+  return 1 - 0.7 * transitionLevel(s, p);
+}
+function transitionLevel(s: SimState, p: number) {
   const o = s.prov.owner[p];
-  if (o < 0) return 1;
+  if (o < 0) return 0;
   const c = s.civs[o];
   const wealth = Math.max(0, Math.min(1, Math.log10(Math.max(1, c.gdpPC) / 600) / 1.8));
-  const t = Math.min(1, 0.35 * Math.min(1, c.education / 8) + 0.3 * Math.min(1, s.prov.urban[p] / 0.6) + 0.35 * wealth + 0.6 * c.fx.birthControl);
-  return 1 - 0.7 * t;
+  return Math.min(1, 0.35 * Math.min(1, c.education / 8) + 0.3 * Math.min(1, s.prov.urban[p] / 0.6) + 0.35 * wealth + 0.6 * c.fx.birthControl);
 }

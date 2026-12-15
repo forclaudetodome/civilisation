@@ -96,8 +96,8 @@ export const TECHS: Tech[] = [
   T('fertilisers', 'Chemical Fertilisers', 'Agriculture', 8, ['agrirev', 'factories'], { farmYield: 2.2, foodPerWorker: 1.6 }, 'Synthetic nitrogen and phosphate.'),
   // 9 Modern
   T('electricity', 'Electricity', 'Energy', 9, ['telegraph', 'factories'], { productivity: 1.3, energyTier: 3, urbanCap: 0.05 }, 'Electric power grids.'),
-  T('combustion', 'Internal Combustion', 'Energy', 9, ['steel', 'factories'], { productivity: 1.15, transport: 1.3, energyTier: 3, foodPerWorker: 1.8, pollution: 0.15 }, 'Engines, tractors and motor vehicles.', [Res.Oil]),
-  T('massprod', 'Mass Production', 'Manufacturing', 9, ['electricity', 'factories'], { productivity: 1.25, manufacturing: 1.4 }, 'Assembly lines.'),
+  T('combustion', 'Internal Combustion', 'Energy', 9, ['steel', 'factories'], { productivity: 1.15, transport: 1.3, energyTier: 3, foodPerWorker: 1.8, pollution: 0.15, urbanCap: 0.04 }, 'Engines, tractors and motor vehicles.', [Res.Oil]),
+  T('massprod', 'Mass Production', 'Manufacturing', 9, ['electricity', 'factories'], { productivity: 1.25, manufacturing: 1.4, urbanCap: 0.05 }, 'Assembly lines.'),
   T('radio', 'Radio', 'Communications', 9, ['electricity'], { admin: 2, research: 1.08, literacy: 1 }, 'Broadcast communication.'),
   T('antibiotics', 'Antibiotics', 'Medicine', 9, ['vaccines', 'electricity'], { health: 0.12 }, 'Bacterial infections become curable.'),
   T('flight', 'Powered Flight', 'Transportation', 9, ['combustion'], { transport: 1.15, military: 1.15, navRange: 200 }, 'Aircraft.'),
@@ -108,10 +108,10 @@ export const TECHS: Tech[] = [
   T('computers', 'Computers', 'Computing', 10, ['electricity', 'radio'], { research: 1.3, productivity: 1.15, admin: 3, literacy: 1 }, 'Electronic computation.', [Res.RareMinerals]),
   T('nuclear', 'Nuclear Power', 'Energy', 10, ['electricity', 'science'], { productivity: 1.1, energyTier: 4 }, 'Fission reactors.', [Res.Uranium]),
   T('nukes', 'Nuclear Weapons', 'Military', 10, ['nuclear', 'mechanised'], { military: 1.6 }, 'Weapons of mass destruction.', [Res.Uranium]),
-  T('containers', 'Container Shipping', 'Transportation', 10, ['flight', 'massprod'], { transport: 1.3, productivity: 1.05 }, 'Global logistics.'),
+  T('containers', 'Container Shipping', 'Transportation', 10, ['flight', 'massprod'], { transport: 1.3, productivity: 1.05, urbanCap: 0.03 }, 'Global logistics.'),
   T('satellites', 'Spaceflight & Satellites', 'Communications', 10, ['computers', 'flight'], { research: 1.1, admin: 2 }, 'Orbital communications.'),
-  T('internet', 'The Internet', 'Computing', 10, ['computers', 'satellites'], { research: 1.3, productivity: 1.15, literacy: 1 }, 'Global information network.'),
-  T('automation', 'Automation & Robotics', 'Manufacturing', 10, ['computers', 'massprod'], { productivity: 1.25, manufacturing: 1.4 }, 'Self-operating production lines.'),
+  T('internet', 'The Internet', 'Computing', 10, ['computers', 'satellites'], { research: 1.3, productivity: 1.15, literacy: 1, urbanCap: 0.03 }, 'Global information network.'),
+  T('automation', 'Automation & Robotics', 'Manufacturing', 10, ['computers', 'massprod'], { productivity: 1.25, manufacturing: 1.4, urbanCap: 0.03 }, 'Self-operating production lines.'),
   T('biotech', 'Biotechnology', 'Medicine', 10, ['antibiotics', 'computers'], { health: 0.08, farmYield: 1.15 }, 'Genetic medicine and crops.'),
   T('renewables', 'Renewable Energy', 'Energy', 10, ['electricity', 'computers'], { energyTier: 4, pollution: -0.25 }, 'Solar, wind and batteries.', [Res.RareMinerals]),
   // 11 Future
@@ -127,8 +127,13 @@ export const TECH_COUNT = TECHS.length;
 export const TECH_REQ_IDX: number[][] = TECHS.map((t) => t.req.map((r) => TECH_INDEX[r]));
 export const ERA_TECH_COUNT: number[] = Array.from({ length: 12 }, (_, e) => TECHS.filter((t) => t.era === e).length);
 
-/** Research cost by era: grows ×2.03 per era. */
-export const techCost = (t: Tech) => 50 * Math.pow(2.03, t.era);
+/**
+ * Research cost by era: grows ×2.03 per era, with an extra factor that slows the Bronze and Iron Ages
+ * (calibrated so that a Dawn world usually industrialises between about 1300 and 1900 CE) and the Future era.
+ */
+export const ERA_COST_MULT = [1, 1.3, 1.8, 1.6, 1.4, 1.3, 1.2, 1.1, 1, 1.1, 1.6, 2.4];
+export const eraCost = (era: number) => 50 * Math.pow(2.03, era) * ERA_COST_MULT[Math.max(0, Math.min(11, era))];
+export const techCost = (t: Tech) => eraCost(t.era);
 
 export const TECH_CATEGORIES: TechCategory[] = ['Agriculture', 'Metallurgy', 'Construction', 'Mathematics', 'Writing', 'Medicine', 'Navigation',
   'Military', 'Energy', 'Manufacturing', 'Communications', 'Transportation', 'Computing'];
