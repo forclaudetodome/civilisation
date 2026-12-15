@@ -4,6 +4,7 @@ import { BASE_FX, type Fx } from '../fx';
 import { TECHS, TECH_COUNT, TECH_REQ_IDX, ERA_TECH_COUNT, techCost, eraCost, TECH_INDEX, IS_ALIEN, type Tech } from '../techs';
 import { ERAS, Res } from '../types';
 import { GOVS } from '../government';
+import { hostilesOf } from './nuclear';
 
 /** Derive a civilisation's effect multipliers from its known technologies and its spending. */
 export function computeFx(civ: Civ): Fx {
@@ -174,12 +175,7 @@ export function technologySystem(ctx: Ctx) {
 function nuclearMotive(s: SimState, civ: Civ): number {
   if (s.treaties.some((t) => t.end === null && (t.kind === 'non-proliferation' || t.kind === 'disarmament') && t.members.includes(civ.id))) return -10;
   let m = 0.2 + GOVS[civ.government].militarism * 0.8 + (civ.atWar > 0 ? 0.5 : 0);
-  for (const [k, r] of Object.entries(s.relations)) {
-    if (r.opinion > -0.2) continue;
-    const [a, b] = k.split(':').map(Number);
-    const other = a === civ.id ? b : b === civ.id ? a : -1;
-    if (other >= 0 && s.civs[other].alive && s.civs[other].warheads > 0) { m += 1.5; break; }
-  }
+  if (hostilesOf(s, civ.id).some((h) => s.civs[h.other].warheads > 0)) m += 1.5;
   return m;
 }
 

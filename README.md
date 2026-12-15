@@ -25,6 +25,7 @@ Other scripts:
 | `npm run preview` | Serve the production build |
 | `npm run typecheck` | TypeScript only |
 | `npm test` | Unit tests (Vitest) |
+| `npm run nukes -- <seed> <scenario> <years>` | Headless run that prints arsenals, treaties and nuclear events (`SHOCK=meteorite\|pandemic\|storm\|crisis` applies a shock in year 10) |
 
 Everything runs in the browser. There is no server, account or external API; worlds are stored in
 IndexedDB and can be exported to / imported from files.
@@ -53,7 +54,7 @@ IndexedDB and can be exported to / imported from files.
 - **Living world** (Phase 2): forager bands spread over the planet, agriculture is invented independently and diffuses,
   populations grow to the limits of their food supply, migrate, found settlements, form tribes and chiefdoms that
   become civilisations and expand. Two starting scenarios: *Untouched world* and *Dawn of civilisation*.
-- **Civilisation systems** (Phase 3): an 85-technology tree over 12 eras with research, diffusion and resource
+- **Civilisation systems** (Phase 3): a technology tree over 12 eras (97 technologies today, plus six alien ones) with research, diffusion and resource
   requirements; economies with capital, sectors, state budgets, education, health and living standards; eleven
   forms of government with satisfaction, stability, revolutions, coups and reforms; organised religions that are
   founded and spread. All seven starting scenarios: Untouched, Dawn, Ancient, Medieval, Industrial, Modern and Custom.
@@ -75,10 +76,21 @@ IndexedDB and can be exported to / imported from files.
 - **Balanced long runs** (Phase 8): calibrated technology pacing, economic crises that spread along trade routes,
   density-limited fertility in modern societies, irredentist claims, vassal emancipation and steadier warfare, so a
   world stays eventful over thousands of years. Tests cover determinism, bounds and 4,000-year runs.
+- **Future era and weapons of mass destruction**: rocketry, ballistic missiles, drones, quantum computing, missile
+  shields, autonomous warfare, climate engineering, synthetic food, life extension, orbital habitats, planetary defence
+  and superintelligence. States that feel threatened build nuclear arsenals, which spiral into arms races; deterrence
+  makes wars against nuclear powers rarer; limitation, non-proliferation and disarmament treaties are signed and broken;
+  crises sometimes escalate, and desperate states in losing wars may strike. Detonations kill, spread fallout and loft
+  soot that cools the planet (nuclear winter) through the climate model; famine, collapse, lost knowledge and slow
+  recovery follow from the ordinary rules. The *Nuclear & shocks* map layer shows arsenals, fallout, detonations and craters.
+- **World shocks** (Overseer › World or Region): meteorites in three sizes, aimed or at random, that destroy cities,
+  send tsunamis and darken the sky, and may carry an alien artefact that whoever holds it can study for six alien
+  technologies (or worship); a global pandemic; a solar superstorm that only hurts electrified societies. The
+  overseer can also hand out or dismantle arsenals and provoke nuclear crises.
 - **Interface**: time controls with auto-pause on major events, civilisation list with search, civilisation panel
   (economy, sectors, budget, politics, technology tree, history charts) and region panel, recent-events feed and
-  notifications, wars list, foreign relations panel, and all ten map layers (Political, Physical, Population, Resources,
-  Economy, Technology, Religion & culture, Trade, Military & wars, Climate).
+  notifications, wars list, foreign relations panel, and all eleven map layers (Political, Physical, Population, Resources,
+  Economy, Technology, Religion & culture, Trade, Military & wars, Nuclear & shocks, Climate).
 - **Saving**: multiple named saves in IndexedDB, automatic save of the current world, resume on reload,
   export/import as compressed files.
 

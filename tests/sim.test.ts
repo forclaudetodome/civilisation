@@ -5,7 +5,11 @@ import { stepYear } from '../src/sim/engine';
 import type { ScenarioId } from '../src/sim/types';
 import { Ctx } from '../src/sim/context';
 import { applyIntervention, type Intervention } from '../src/sim/interventions';
-import { TECHS } from '../src/sim/techs';
+import { ERA_TECH_COUNT, TECHS, TECH_COUNT, TECH_INDEX } from '../src/sim/techs';
+import { declareWar } from '../src/sim/systems/war';
+import { launch } from '../src/sim/systems/nuclear';
+import { migrateState } from '../src/sim/migrate';
+import { SAVE_FORMAT_VERSION } from '../src/config';
 import { parseYear, plural } from '../src/sim/text';
 
 const run = (seed: string, scenario: ScenarioId, years: number) => {
@@ -169,5 +173,88 @@ describe('long-run balance', () => {
     expect(pop).toBeGreaterThan(0);
     expect(ag / pop).toBeLessThan(0.25);
     expect(pop / cap).toBeLessThan(0.95);
+  });
+});
+
+describe('future era, nuclear weapons and world shocks', () => {
+  const act = (s: ReturnType<typeof run>, a: Intervention) => { const ctx = new Ctx(s); const r = applyIntervention(ctx, a); ctx.finish(); return r; };
+  const total = (s: ReturnType<typeof run>) => s.prov.pop.reduce((a, b) => a + b, 0);
+  const armTwo = (s: ReturnType<typeof run>, n: number) => {
+    const [a, b] = s.civs.filter((c) => c.alive).sort((x, y) => y.pop - x.pop);
+    for (const c of [a, b]) {
+      act(s, { kind: 'tech-grant', civ: c.id, tech: TECH_INDEX.nukes });
+      act(s, { kind: 'tech-grant', civ: c.id, tech: TECH_INDEX.icbm });
+      expect(act(s, { kind: 'arsenal', civ: c.id, delta: n }).ok).toBe(true);
+    }
+    return [a, b];
+  };
+
+  it('alien technologies sit outside the era ladder and are never granted by scenarios', () => {
+    expect(ERA_TECH_COUNT.reduce((a, b) => a + b, 0)).toBe(TECHS.filter((t) => !t.alien).length);
+    const s = createScenario({ ...DEFAULT_SETTINGS, size: 'small', seed: 'future', scenario: 'custom', startEra: 11 });
+    for (const c of s.civs) expect(TECHS.some((t, i) => t.alien && c.techs[i])).toBe(false);
+  });
+  it('a full nuclear exchange devastates regions, causes a nuclear winter and a famine', () => {
+    const s = run('nuke-war', 'modern', 5);
+    const [a, b] = armTwo(s, 800);
+    const before = total(s);
+    const ctx = new Ctx(s);
+    const w = declareWar(ctx, a, b, 'conquest');
+    launch(ctx, w, a, w.defenders, 'full', 0);
+    ctx.finish();
+    expect(s.nuclear.detonations).toBeGreaterThan(100);
+    expect(s.climate.soot).toBeGreaterThan(20);
+    expect(Math.max(...Array.from(s.prov.fallout))).toBeGreaterThan(0.5);
+    for (let y = 0; y < 4; y++) stepYear(s);
+    expect(s.climate.anomaly).toBeLessThan(-1.5);
+    expect(total(s)).toBeLessThan(before * 0.9);
+    // the veil settles and harvests recover
+    for (let y = 0; y < 40; y++) stepYear(s);
+    expect(s.climate.soot).toBeLessThan(1);
+    expect(s.climate.anomaly).toBeGreaterThan(-1);
+  });
+  it('nuclear powers build arsenals and deter attacks; treaties stay consistent', () => {
+    const s = run('arms', 'modern', 2);
+    const [a] = armTwo(s, 50);
+    for (let y = 0; y < 120; y++) stepYear(s);
+    expect(s.series.warheads.some((x) => x > 0)).toBe(true);
+    for (const t of s.treaties) {
+      expect(t.members.length).toBeGreaterThan(0);
+      if (t.end !== null) expect(t.end).toBeGreaterThanOrEqual(t.start);
+    }
+    for (const c of s.civs) expect(Number.isFinite(c.warheads) && c.warheads >= 0).toBe(true);
+    expect(a.nuclearSince).not.toBeNull();
+  });
+  it('a meteorite kills, darkens the sky and can bring an alien artefact that is studied', () => {
+    const s = run('sky', 'industrial', 5);
+    const before = total(s);
+    const r = act(s, { kind: 'meteorite', province: -1, size: 2, alien: 'certain' });
+    expect(r.ok).toBe(true);
+    expect(total(s)).toBeLessThan(before);
+    expect(s.climate.soot).toBeGreaterThan(10);
+    expect(s.artefacts.length).toBe(1);
+    expect(s.strikes.some((x) => x.kind === 'impact')).toBe(true);
+    for (let y = 0; y < 150; y++) stepYear(s);
+    const holder = s.civs[s.artefacts[0].holder];
+    if (holder) expect(holder.xenoAccess).toBe(1);
+    expect(s.civs.some((c) => c.techs[TECH_INDEX.xenostudy])).toBe(true);
+  });
+  it('pandemics and solar storms are applied and recorded', () => {
+    const s = run('shock', 'modern', 3);
+    expect(act(s, { kind: 'pandemic', severity: 0.5 }).ok).toBe(true);
+    expect(Array.from(s.prov.infected).filter((x) => x >= 0).length).toBeGreaterThan(1);
+    expect(act(s, { kind: 'solar-storm', severity: 0.8 }).ok).toBe(true);
+    expect(s.civs.some((c) => c.alive && c.crisis > 0.1)).toBe(true);
+    expect(s.interventions.map((r) => r.kind)).toEqual(['pandemic', 'solar-storm']);
+  });
+  it('migrates saves from format 6', () => {
+    const s = run('migrate', 'industrial', 3) as any;
+    const old = TECH_COUNT - 18; // technologies added in format 7
+    for (const c of s.civs) { c.techs = c.techs.slice(0, old); c.banned = c.banned.slice(0, old); c.research = c.research.slice(0, old); delete c.warheads; delete c.series.warheads; }
+    delete s.prov.fallout; delete s.treaties; delete s.nuclear; delete s.series.warheads; s.version = 6;
+    const m = migrateState(s);
+    expect(m.version).toBe(SAVE_FORMAT_VERSION);
+    expect(m.civs[0].techs.length).toBe(TECH_COUNT);
+    for (let y = 0; y < 20; y++) stepYear(m);
   });
 });

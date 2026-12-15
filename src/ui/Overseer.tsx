@@ -3,7 +3,7 @@ import { client } from './client';
 import { useStore } from './store';
 import { Section, Segmented, fmtYear } from './components';
 import { Flag } from './Flag';
-import { TECHS } from '../sim/techs';
+import { TECHS, TECH_INDEX } from '../sim/techs';
 import { ERAS, Res } from '../sim/types';
 import { GOVS, GOV_TYPES } from '../sim/government';
 import { RES_INFO } from '../render/palette';
@@ -89,7 +89,7 @@ function CivTab() {
       <Section title="Technology">
         {unknown.length > 0 ? <>
           <Field label="Technology">
-            <Sel value={techSel} onChange={setTech} options={unknown.map(({ t, i }) => ({ v: i, label: `${ERAS[t.era]} · ${t.name}${civ.banned[i] ? ' (suppressed)' : ''}` }))} />
+            <Sel value={techSel} onChange={setTech} options={unknown.map(({ t, i }) => ({ v: i, label: `${t.alien ? 'Alien' : ERAS[t.era]} · ${t.name}${civ.banned[i] ? ' (suppressed)' : ''}` }))} />
           </Field>
           <Btns>
             <button className="btn" onClick={() => act({ kind: 'tech-grant', civ: id, tech: techSel })}>Introduce</button>
@@ -141,6 +141,7 @@ function CivTab() {
             <button className="btn" onClick={() => act({ kind: 'vassal', overlord: id, vassal: otherSel, on: true })}>Make it our vassal</button>
             {otherCiv?.overlord === id && <button className="btn" onClick={() => act({ kind: 'vassal', overlord: id, vassal: otherSel, on: false })}>Release vassal</button>}
             <button className="btn" onClick={() => act({ kind: 'annex', civ: otherSel, into: id })}>Absorb it</button>
+            <button className="btn" disabled={civ.warheads < 1 && (otherCiv?.warheads ?? 0) < 1} title="A stand-off between nuclear powers; most end in a climb-down, some in a launch" onClick={() => act({ kind: 'nuclear-crisis', a: id, b: otherSel })}>Nuclear crisis with</button>
           </Btns>
         </> : <div className="text-[12px] text-ink-3">No other civilisations exist.</div>}
         {myWars.map((w) => (
@@ -150,6 +151,15 @@ function CivTab() {
           </div>
         ))}
         <Btns><button className="btn" onClick={() => act({ kind: 'split', civ: id })}>Split in two</button></Btns>
+      </Section>
+      <Section title="Nuclear weapons" defaultOpen={civ.warheads >= 1 || civ.techs[TECH_INDEX.nukes] === 1}>
+        <div className="text-[12px] text-ink-2 mb-1">{civ.warheads >= 1 ? `${civ.name} holds ${Math.round(civ.warheads).toLocaleString('en-GB')} warheads.` : civ.techs[TECH_INDEX.nukes] ? `${civ.name} can build nuclear weapons but has none.` : `${civ.name} does not know how to build nuclear weapons. Introduce Nuclear Weapons above first.`}</div>
+        <Btns>
+          <button className="btn" disabled={!civ.techs[TECH_INDEX.nukes]} onClick={() => act({ kind: 'arsenal', civ: id, delta: 100 })}>Give 100 warheads</button>
+          <button className="btn" disabled={!civ.techs[TECH_INDEX.nukes]} onClick={() => act({ kind: 'arsenal', civ: id, delta: 1000 })}>Give 1,000</button>
+          <button className="btn" disabled={civ.warheads < 1} onClick={() => act({ kind: 'arsenal', civ: id, delta: -1 })}>Dismantle arsenal</button>
+        </Btns>
+        <div className="text-[11px] text-ink-3 mt-1.5">Whether weapons are ever used is up to the simulation: deterrence, desperation in war, regimes and the world's taboo decide.</div>
       </Section>
       <Section title="Religion" defaultOpen={false}>
         {religions.length > 0 && <>
@@ -188,6 +198,7 @@ function RegionTab() {
         </div>
         <Btns><button className="btn" onClick={() => act({ kind: 'disaster', province: p, type: kind, severity: sev })}>Unleash</button></Btns>
       </Section>
+      <Meteorite province={p} />
       <Section title="Land & people">
         <Btns>
           <button className="btn" onClick={() => act({ kind: 'fertility', province: p, factor: 1.5 })}>Enrich soils</button>
@@ -221,6 +232,7 @@ function WorldTab() {
   const [tech, setTech] = useState(0);
   const [boost, setBoost] = useState(2);
   const [years, setYears] = useState(100);
+  const [shock, setShock] = useState(0.7);
   if (!view) return null;
   return (
     <div>
@@ -228,6 +240,16 @@ function WorldTab() {
         <div className="text-[12px] text-ink-2 mb-2">Global temperature now {view.climate.anomaly >= 0 ? '+' : '−'}{Math.abs(view.climate.anomaly).toFixed(2)} °C (overseer's share {view.climate.overseer >= 0 ? '+' : '−'}{Math.abs(view.climate.overseer).toFixed(1)} °C).</div>
         <Field label="Shift global temperature"><Sel value={dT} onChange={setDT} options={[-2, -1, -0.5, 0.5, 1, 2].map((v) => ({ v, label: `${v > 0 ? '+' : '−'}${Math.abs(v)} °C` }))} /></Field>
         <Btns><button className="btn" onClick={() => act({ kind: 'climate', delta: dT })}>Change the climate</button></Btns>
+      </Section>
+      <Meteorite province={-1} />
+      <Section title="World shocks">
+        <Field label={`Strength · ${Math.round(shock * 100)}%`}><input type="range" min={0.2} max={1} step={0.1} value={shock} onChange={(e) => setShock(Number(e.target.value))} /></Field>
+        <Btns>
+          <button className="btn" onClick={() => act({ kind: 'pandemic', severity: shock })}>Global pandemic</button>
+          <button className="btn" onClick={() => act({ kind: 'solar-storm', severity: shock })}>Solar superstorm</button>
+        </Btns>
+        <div className="text-[11px] text-ink-3 mt-1.5">A pandemic breaks out in the six largest cities at once. A solar storm burns out power grids; only electrified societies suffer.</div>
+        <Btns><button className="btn" disabled={!view.civs.some((c) => c.alive && c.warheads >= 1)} onClick={() => act({ kind: 'world-disarm' })}>Dismantle every nuclear weapon</button></Btns>
       </Section>
       <Section title="Land & resources">
         <Btns>
@@ -240,7 +262,7 @@ function WorldTab() {
         </Btns>
       </Section>
       <Section title="Knowledge">
-        <Field label="Technology"><Sel value={tech} onChange={setTech} options={TECHS.map((t, i) => ({ v: i, label: `${ERAS[t.era]} · ${t.name}` }))} /></Field>
+        <Field label="Technology"><Sel value={tech} onChange={setTech} options={TECHS.map((t, i) => ({ v: i, label: `${t.alien ? 'Alien' : ERAS[t.era]} · ${t.name}` }))} /></Field>
         <Btns><button className="btn" onClick={() => act({ kind: 'tech-world', tech })}>Give to every civilisation</button></Btns>
         <div className="grid grid-cols-2 gap-2 mt-3">
           <Field label="Research speed"><Sel value={boost} onChange={setBoost} options={[0.25, 0.5, 2, 4].map((v) => ({ v, label: `×${v}` }))} /></Field>
@@ -249,6 +271,23 @@ function WorldTab() {
         <Btns><button className="btn" onClick={() => act({ kind: 'world-research', factor: boost, years })}>Set research speed everywhere</button></Btns>
       </Section>
     </div>
+  );
+}
+
+/** Drop a meteorite on a region (or a random one, weighted towards cities). */
+function Meteorite({ province }: { province: number }) {
+  const [size, setSize] = useState<1 | 2 | 3>(2);
+  const [alien, setAlien] = useState<'none' | 'chance' | 'certain'>('chance');
+  const effect = ['', 'Destroys a city and its region.', 'Flattens a wide area, sends tsunamis along nearby coasts and darkens the sky for years: harvests fail worldwide.', 'Devastates a continent and plunges the world into an impact winter. Civilisation may not survive it.'][size];
+  return (
+    <Section title={province >= 0 ? 'From the sky' : 'Meteorite'}>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Size"><Sel value={size} onChange={setSize} options={[{ v: 1 as const, label: 'City-killer' }, { v: 2 as const, label: 'Great' }, { v: 3 as const, label: 'World-ender' }]} /></Field>
+        <Field label="Alien artefact"><Sel value={alien} onChange={setAlien} options={[{ v: 'none' as const, label: 'None' }, { v: 'chance' as const, label: 'Perhaps (35%)' }, { v: 'certain' as const, label: 'Certain' }]} /></Field>
+      </div>
+      <div className="text-[11px] text-ink-3">{effect} A state holding an artefact can study alien technology; a state with planetary defence may deflect the rock.</div>
+      <Btns><button className="btn" onClick={() => act({ kind: 'meteorite', province, size, alien })}>{province >= 0 ? 'Drop a meteorite here' : 'Launch at a random place'}</button></Btns>
+    </Section>
   );
 }
 

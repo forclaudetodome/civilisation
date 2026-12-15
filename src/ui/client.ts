@@ -9,7 +9,7 @@ import { Store } from './store';
 import { putSave, getSave, listSaves, type SaveMeta } from '../storage/db';
 import { encodeJSON, decodeJSON, compress, decompress } from '../storage/serialize';
 
-export type LayerId = 'political' | 'physical' | 'population' | 'resources' | 'economy' | 'technology' | 'religion' | 'trade' | 'military' | 'climate';
+export type LayerId = 'political' | 'physical' | 'population' | 'resources' | 'economy' | 'technology' | 'religion' | 'trade' | 'military' | 'nuclear' | 'climate';
 
 export interface AppState {
   status: 'idle' | 'generating' | 'ready';

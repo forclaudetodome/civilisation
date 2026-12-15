@@ -1,6 +1,6 @@
 import { emptyScene, type CityMarker, type MapLabel, type MapScene, type RouteLine } from '../render/MapRenderer';
 import { climateOverlay, provinceOverlay } from '../render/overlays';
-import { SCALE_ENV } from '../render/colors';
+import { SCALE_ENV, SCALE_FALLOUT, SCALE_NUKE } from '../render/colors';
 import { hexToRgb, lerpRGB, SCALE_ECON, SCALE_SEQ, SCALE_TECH } from '../render/colors';
 import type { AppState } from './client';
 import { wrapDx } from '../sim/grid';
@@ -128,6 +128,7 @@ export function buildScene(st: AppState, hoverTile: number): MapScene {
   }
   if (layer === 'climate' && st.climateMode === 'environment' && v) {
     const c = cached('environment', `${v.year}:${st.worldId}`, () => provinceOverlay(w, (p) => {
+      if (v.fallout[p] > 0.03) return lerpRGB(SCALE_FALLOUT, Math.min(1, v.fallout[p] * 1.5));
       const d = Math.max(v.degradation[p] * 1.6, v.pollution[p]);
       return d < 0.02 ? null : lerpRGB(SCALE_ENV, Math.min(1, d));
     }, 0.8));
@@ -186,6 +187,18 @@ export function buildScene(st: AppState, hoverTile: number): MapScene {
       sc.overlay = c.overlay; sc.overlayVersion = c.version; sc.dimTerrain = 1;
       sc.routes = tradeRoutes(st);
     }
+    if (layer === 'nuclear') {
+      const wh = st.civs.map((c) => (c.alive ? c.warheads : 0));
+      const max = Math.max(10, ...wh);
+      const c = cached('nuclear', `${v.year}:${st.worldId}`, () => provinceOverlay(w, (p) => {
+        if (v.fallout[p] > 0.03) return lerpRGB(SCALE_FALLOUT, Math.min(1, v.fallout[p] * 1.5));
+        const o = v.owner[p]; if (o < 0 || wh[o] < 1) return null;
+        return lerpRGB(SCALE_NUKE, 0.15 + 0.85 * Math.log(1 + wh[o]) / Math.log(1 + max));
+      }, (p) => (v.fallout[p] > 0.03 ? 0.85 : 0.75)));
+      sc.overlay = c.overlay; sc.overlayVersion = c.version; sc.dimTerrain = 1;
+      sc.occupied = v.controller;
+      sc.fronts = warFronts(st);
+    }
     if (layer === 'political' || layer === 'military') {
       sc.occupied = v.controller;
       sc.fronts = warFronts(st);
@@ -195,6 +208,22 @@ export function buildScene(st: AppState, hoverTile: number): MapScene {
       const hz = v.disasters.filter((d) => v.year - d.year < 6).map((d) => ({ x: w.provinces[d.province].cx + 0.5, y: w.provinces[d.province].cy + 0.5, age: v.year - d.year, kind: d.kind as string }));
       for (let p = 0; p < P; p++) if (v.infected[p] >= 0) hz.push({ x: w.provinces[p].cx + 0.5, y: w.provinces[p].cy + 0.5, age: 0, kind: 'epidemic' });
       sc.hazards = hz;
+    }
+    if (layer !== 'physical' && layer !== 'resources') {
+      // nuclear detonations, meteorite craters and alien artefacts
+      // one marker per region: the latest blast, sized by all warheads it has taken
+      const byProv = new Map<string, { year: number; kind: 'nuclear' | 'impact'; n: number; size: number; p: number }>();
+      for (const x of v.strikes) {
+        if (x.kind === 'nuclear' && v.year - x.year >= (layer === 'nuclear' ? 20 : 12)) continue;
+        const k = `${x.kind}:${x.province}`, m = byProv.get(k);
+        if (m) { m.year = Math.max(m.year, x.year); m.n += x.warheads; m.size = Math.max(m.size, x.size ?? 1); }
+        else byProv.set(k, { year: x.year, kind: x.kind, n: x.warheads, size: x.size ?? 1, p: x.province });
+      }
+      sc.strikes = [...byProv.values()].map((m) => ({
+        x: w.provinces[m.p].cx + 0.5, y: w.provinces[m.p].cy + 0.5, age: v.year - m.year, kind: m.kind,
+        size: m.kind === 'impact' ? (m.size - 1) / 2 : Math.min(1, Math.log10(1 + m.n) / 2),
+      }));
+      sc.artefacts = v.artefacts.map((a) => ({ x: w.provinces[a.province].cx + 0.5, y: w.provinces[a.province].cy + 0.5, name: a.name }));
     }
     if (layer !== 'physical' && layer !== 'climate' && layer !== 'resources') sc.owners = v.owner;
     if (layer === 'political') sc.owners = v.owner;

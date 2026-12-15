@@ -159,7 +159,7 @@ export function solarStorm(ctx: Ctx, severity: number): string {
   let hit = 0;
   for (const c of s.civs) {
     if (!c.alive || c.fx.energyTier < 3) continue;
-    const dep = Math.min(1, 0.4 + 0.15 * (c.fx.energyTier - 3) + (c.techs[TECH_INDEX.computers] ? 0.2 : 0) + (c.techs[TECH_INDEX.internet] ? 0.2 : 0));
+    const dep = Math.min(1, 0.6 + 0.1 * (c.fx.energyTier - 3) + (c.techs[TECH_INDEX.computers] ? 0.15 : 0) + (c.techs[TECH_INDEX.internet] ? 0.15 : 0));
     const k = severity * dep;
     c.crisis = Math.min(0.3, c.crisis + 0.3 * k);
     c.disasterShock = Math.min(1, c.disasterShock + 0.5 * k);

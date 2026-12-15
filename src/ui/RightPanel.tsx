@@ -15,7 +15,7 @@ import { lifeExpectancy } from '../sim/systems/demography';
 import { BASE_FX } from '../sim/fx';
 import { SECTORS } from '../sim/state';
 import { GOVS } from '../sim/government';
-import { TECHS, TECH_COUNT, techLevel } from '../sim/techs';
+import { TECHS, TECH_COUNT, TECH_INDEX, techLevel } from '../sim/techs';
 import { ERAS } from '../sim/types';
 import { seriesColor } from './Chart';
 
@@ -82,6 +82,7 @@ function CivPanel({ id }: { id: number }) {
       <EconomySection civ={civ} detail={detail} />
       <PoliticsSection civ={civ} detail={detail} />
       <TechnologySection civ={civ} detail={detail} />
+      <WeaponsSection civ={civ} detail={detail} />
       <Section title="History">
         {!detail && <div className="text-ink-3 text-[12px]">Loading…</div>}
         {detail && detail.eventList.length === 0 && <div className="text-ink-3 text-[12px]">No recorded events.</div>}
@@ -126,6 +127,33 @@ function CivLink({ id }: { id: number }) {
     <button className="inline-flex items-center gap-1.5 hover:underline min-w-0" onClick={() => { client.store.set({ selectedCiv: id }); if (c.alive) client.focusProvince(c.capital); }}>
       <Flag flag={c.flag} size={16} /><span className="truncate">{c.name}</span>
     </button>
+  );
+}
+
+function WeaponsSection({ civ, detail }: { civ: Summary; detail: CivDetail | null }) {
+  const view = useStore(client.store, (s) => s.view);
+  if (!civ.alive || !view) return null;
+  const knows = civ.techs[TECH_INDEX.nukes] === 1;
+  const treaties = view.treaties.filter((t) => t.end === null && t.members.includes(civ.id));
+  const artefact = view.artefacts.find((a) => a.holder === civ.id);
+  const alien = TECHS.filter((t, i) => t.alien && civ.techs[i]);
+  const hit = view.strikes.filter((x) => x.kind === 'nuclear' && view.owner[x.province] === civ.id).reduce((a, x) => a + x.warheads, 0);
+  if (!knows && civ.warheads < 1 && !treaties.length && !artefact && !alien.length && !hit) return null;
+  return (
+    <Section title="Weapons & the unknown">
+      {(knows || civ.warheads >= 1) && <Row label="Nuclear warheads" value={civ.warheads >= 1 ? fmtInt(civ.warheads) : 'None'} hint="Built towards a target set by threats, regime and economy; capped by treaties" />}
+      {civ.nuclearSince !== null && <Row label="Nuclear power since" value={fmtYear(civ.nuclearSince)} />}
+      {civ.fx.reach > 0 && <Row label="Delivery" value={civ.fx.reach >= 2 ? 'Global (missiles)' : 'Regional (aircraft)'} />}
+      {civ.fx.interception > 0 && <Row label="Missile shield" value={`intercepts ~${fmtPct(civ.fx.interception)}`} />}
+      {hit > 0 && <Row label={<span className="text-danger">Struck by</span>} value={`${fmtInt(hit)} warheads (last 20 years)`} />}
+      {treaties.map((t) => <Row key={t.id} label="Treaty" value={<span className="text-right">{t.name}{t.kind === 'limitation' ? ` (cap ${t.cap})` : ''}</span>} />)}
+      {artefact && <Row label="Holds" value={<span className="text-right">{artefact.name}</span>} hint="An alien artefact: it lets this state study alien technology" />}
+      {alien.length > 0 && <Row label="Alien technology" value={<span className="text-right">{alien.map((t) => t.name).join(', ')}</span>} />}
+      {detail && civ.warheads >= 1 && detail.series.warheads?.some((x) => x > 0) && <>
+        <div className="label mt-3 mb-1">Arsenal</div>
+        <LineChart series={[{ name: 'Warheads', x: detail.series.year, y: detail.series.warheads, color: civ.color }]} format={fmtBig} yMin={0} />
+      </>}
+    </Section>
   );
 }
 
@@ -259,19 +287,19 @@ function PoliticsSection({ civ, detail }: { civ: Summary; detail: CivDetail | nu
 }
 
 function TechnologySection({ civ, detail }: { civ: Summary; detail: CivDetail | null }) {
-  const known = civ.techs.reduce((a, b) => a + b, 0);
+  const known = TECHS.reduce((a, t, i) => a + (t.alien ? 0 : civ.techs[i]), 0);
   const level = techLevel(civ.techs, civ.era);
   return (
     <Section title="Technology">
       <Row label="Era" value={ERAS[civ.era]} />
       <Row label="Progress to next era" value={civ.era >= 11 ? '—' : fmtPct(level - civ.era)} hint="An era is reached when 40% of its technologies are known" />
-      <Row label="Technologies known" value={`${known} / ${TECH_COUNT}`} />
+      <Row label="Technologies known" value={`${known} / ${TECH_COUNT - TECHS.filter((t) => t.alien).length}${TECHS.some((t, i) => t.alien && civ.techs[i]) ? ' (+ alien)' : ''}`} />
       <Row label="Researching" value={civ.focus || '—'} />
       <Row label="Research output" value={`${civ.researchRate.toFixed(1)} / yr`} />
       <div className="label mt-3 mb-1.5">Tree by era</div>
       <div className="space-y-1">
         {ERAS.map((era, e) => {
-          const ts = TECHS.map((t, i) => ({ t, i })).filter(({ t }) => t.era === e);
+          const ts = TECHS.map((t, i) => ({ t, i })).filter(({ t }) => t.era === e && !t.alien);
           if (!ts.length) return null;
           return (
             <div key={era} className="flex items-center gap-2">
@@ -358,6 +386,9 @@ function RegionPanel({ p, compact }: { p: number; compact: boolean }) {
           <Row label="Pollution" value={fmtPct(view.pollution[p])} />
           <Row label="Local warming" value={`${(view.climate.anomaly * (0.7 + 1.6 * Math.abs(g.cy / world.H * 2 - 1))).toFixed(1)} °C`} />
           {view.infected[p] >= 0 && <Row label="Epidemic" value={<span className="text-danger font-semibold">Infected</span>} />}
+          {view.fallout[p] > 0.01 && <Row label={<span className="text-danger">Radioactive fallout</span>} value={fmtPct(view.fallout[p])} hint="Raises mortality and cuts food output; decays over decades" />}
+          {view.strikes.some((x) => x.province === p && x.kind === 'impact') && <Row label="Meteorite crater" value={fmtYear(view.strikes.find((x) => x.province === p && x.kind === 'impact')!.year)} />}
+          {view.artefacts.some((a) => a.province === p) && <Row label="Alien artefact" value={view.artefacts.find((a) => a.province === p)!.name} />}
         </Section>
       )}
       <Section title="Natural hazards" defaultOpen={false}>

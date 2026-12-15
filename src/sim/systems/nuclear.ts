@@ -23,7 +23,8 @@ import { forgetTechs } from './technology';
  *   p(first use) = 0.06 · desperation · (0.5 + militarism) · (1 − 0.8·taboo) · (0.25 if the enemy can retaliate)
  *                  · (0.4 for democracies, republics and federations) · (1.5 if unstable)
  * Retaliation follows with probability 0.6–0.95 and may escalate from limited strikes to an all-out exchange.
- * Peacetime crises between hostile nuclear powers occur ~1–2% a year; a few escalate by accident.
+ * Peacetime crises between hostile nuclear powers occur with p = 0.4%·(0.6 + militarism)·(1.5 in an arms race) a year;
+ * a crisis ends in a launch with p = 12%·(1 − 0.6·taboo)·(0.6 + the hawk's militarism), otherwise relations improve.
  *
  * Effects. Each warhead that gets through (missile shields intercept some) burns cities: in a region hit by n warheads
  *   urban deaths = urban pop × 0.65·(1 − e^(−n/3)),  rural deaths = rural pop × 0.2·(1 − e^(−n/15)),
@@ -33,8 +34,8 @@ import { forgetTechs } from './technology';
  * everywhere. States that lose much of their urban population lose their most advanced technologies. Famine,
  * instability, revolutions and collapse then follow from the ordinary rules, and so does the slow recovery.
  *
- * The nuclear taboo grows by 0.4% a year without use (up to 0.9); limited use halves it, while a large exchange makes
- * survivors swear "never again" (taboo 0.95) and makes disarmament treaties likely.
+ * The nuclear taboo grows by 0.4% a year while nuclear weapons exist unused (up to 0.8); limited use halves it, while a
+ * war with 60 or more detonations makes survivors swear "never again" (taboo 0.9) and makes disarmament treaties likely.
  */
 
 export const isNuclear = (c: Civ) => c.alive && c.warheads >= 1;
@@ -56,13 +57,32 @@ function activeTreaties(s: SimState, civ: number, kind?: TreatyKind): Treaty[] {
 /** Hostile nuclear powers that can reach `civ`, with their arsenals. */
 function nuclearThreats(s: SimState, civ: Civ): Civ[] {
   const out: Civ[] = [];
-  for (const o of s.civs) {
-    if (o === civ || !isNuclear(o)) continue;
-    const r = peekRel(s, civ.id, o.id);
-    const hostile = (r && r.opinion < -0.25 && !r.alliance) || atWarWith(s, civ.id, o.id);
-    if (hostile && canReach(s, o, civ)) out.push(o);
+  for (const h of hostilesOf(s, civ.id)) {
+    const o = s.civs[h.other];
+    if (isNuclear(o) && h.opinion < -0.25 && !peekRel(s, civ.id, o.id)?.alliance && canReach(s, o, civ)) out.push(o);
   }
+  if (civ.atWar > 0) for (const o of s.civs) if (o !== civ && isNuclear(o) && !out.includes(o) && atWarWith(s, civ.id, o.id) && canReach(s, o, civ)) out.push(o);
   return out;
+}
+
+/** For each civilisation, the others it is on bad terms with (opinion below −0.2). Cached per year. */
+const hostileCache = new WeakMap<SimState, { year: number; map: Map<number, { other: number; opinion: number }[]> }>();
+export function hostilesOf(s: SimState, id: number): { other: number; opinion: number }[] {
+  let c = hostileCache.get(s);
+  if (!c || c.year !== s.year) {
+    const map = new Map<number, { other: number; opinion: number }[]>();
+    for (const k in s.relations) {
+      const r = s.relations[k];
+      if (r.opinion > -0.2) continue;
+      const i = k.indexOf(':'), a = +k.slice(0, i), b = +k.slice(i + 1);
+      if (!s.civs[a].alive || !s.civs[b].alive) continue;
+      (map.get(a) ?? map.set(a, []).get(a)!).push({ other: b, opinion: r.opinion });
+      (map.get(b) ?? map.set(b, []).get(b)!).push({ other: a, opinion: r.opinion });
+    }
+    c = { year: s.year, map };
+    hostileCache.set(s, c);
+  }
+  return c.map.get(id) ?? [];
 }
 
 const cityOf = (s: SimState, civ: Civ) => s.cityNames[civ.capital] || civ.name;
@@ -72,7 +92,7 @@ export function nuclearSystem(ctx: Ctx) {
   const s = ctx.s;
   const nuc = s.nuclear;
   // the norm against use grows with every year in which nuclear weapons exist and are not used
-  if (s.civs.some(isNuclear) && s.year - (nuc.lastUse ?? -1e9) > 1) nuc.taboo = Math.min(0.9, nuc.taboo + 0.004);
+  if (s.civs.some(isNuclear) && s.year - (nuc.lastUse ?? -1e9) > 1) nuc.taboo = Math.min(0.8, nuc.taboo + 0.004);
   arsenals(ctx);
   if (((s.year % 5) + 5) % 5 === 2) treaties(ctx);
   treatyBreaches(ctx);
@@ -94,12 +114,7 @@ function arsenals(ctx: Ctx) {
     const threat = Math.max(0, ...threats.map((t) => t.warheads));
     const mil = GOVS[civ.government].militarism;
     const cul = (s.cultures[civ.culture]?.traits[1] ?? 0);
-    let hostile = civ.atWar > 0;
-    if (!hostile) for (const [k, r] of Object.entries(s.relations)) {
-      if (r.opinion > -0.3) continue;
-      const [a, b] = k.split(':').map(Number);
-      if ((a === civ.id || b === civ.id) && s.civs[a === civ.id ? b : a].alive) { hostile = true; break; }
-    }
+    const hostile = civ.atWar > 0 || hostilesOf(s, civ.id).some((h) => h.opinion < -0.3);
     // free states want the bomb only under threat; militaristic regimes also want it against hostile neighbours
     const wants = threats.length > 0 || civ.atWar > 0 || (FREE.has(civ.government) ? false : hostile || mil + 0.3 * cul > 0.6);
     const deterrent = wants ? 10 + 15 * mil : 0;
@@ -251,7 +266,7 @@ function crises(ctx: Ctx) {
     if (!r || r.opinion > -0.3 || atWarWith(s, a.id, b.id) || (r.crisis && s.year - r.crisis < 8)) continue;
     if (!canReach(s, a, b) && !canReach(s, b, a)) continue;
     const mil = (GOVS[a.government].militarism + GOVS[b.government].militarism) / 2;
-    if (rng.chance(0.004 * (0.6 + mil) * (r.armsRace ? 1.5 : 1) * (1.4 - 0.6 * s.nuclear.taboo))) nuclearCrisis(ctx, a, b, 0.06);
+    if (rng.chance(0.004 * (0.6 + mil) * (r.armsRace ? 1.5 : 1) * (1.4 - 0.6 * s.nuclear.taboo))) nuclearCrisis(ctx, a, b, 0.12);
   }
 }
 
@@ -374,11 +389,13 @@ function fire(ctx: Ctx, w: War, c: Civ, enemyIds: number[], scale: 'limited' | '
   nuc.firstUse ??= s.year;
   nuc.lastUse = s.year;
   nuc.detonations += hits;
-  nuc.taboo = hits > 150 ? 0.95 : nuc.taboo * 0.5;
+  // limited use erodes the norm; a war that burns many cities makes survivors swear "never again"
+  nuc.taboo = (w.nuclear ?? 0) >= 60 ? Math.max(nuc.taboo, 0.9) : nuc.taboo * 0.5;
   // the world recoils from the first user
   for (const o of s.civs) if (o.alive && o !== c) { const r = peekRel(s, c.id, o.id); if (r) r.opinion = Math.max(-1, r.opinion - (enemies.has(o.id) ? 0.4 : 0.15)); }
   const names = [...victims.keys()].map((id) => s.civs[id].name);
-  ctx.emit('war', 3, `${firstEver ? 'First use of nuclear weapons: ' : ''}${c.name} launches a ${scale === 'full' ? 'massive' : 'limited'} nuclear strike`,
+  const kind = scale === 'limited' ? 'a limited nuclear strike' : hits >= 20 ? 'a massive nuclear strike' : 'a nuclear strike';
+  ctx.emit('war', depth === 0 ? 3 : 2, `${firstEver ? 'First use of nuclear weapons: ' : ''}${c.name} launches ${kind}`,
     `${plural(hits, 'warhead')} strike ${names.join(', ') || 'the enemy'}${intercepted ? ` (${intercepted} intercepted)` : ''}; about ${Math.round(deaths).toLocaleString('en-GB')} people die at once.`,
     [c.id, ...victims.keys()], top[0].p);
   // consequences for the victims: shock and broken armies now; lost knowledge once the exchange is over
