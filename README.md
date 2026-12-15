@@ -87,6 +87,10 @@ IndexedDB and can be exported to / imported from files.
   send tsunamis and darken the sky, and may carry an alien artefact that whoever holds it can study for six alien
   technologies (or worship); a global pandemic; a solar superstorm that only hurts electrified societies. The
   overseer can also hand out or dismantle arsenals and provoke nuclear crises.
+- **Real Earth**: start from the real world at 1 CE, 1000, 1492, 1815, 1914, 1960 or the present day, with
+  hand-drawn historical borders, real capitals and cities, historical religions, cultures and population estimates on
+  real terrain, then change things with the Overseer and see where history goes. Choose *Real Earth* under *Planet* in
+  the new-world dialog. Data sources and licences are listed in `DATA_SOURCES.md`.
 - **Interface**: time controls with auto-pause on major events, civilisation list with search, civilisation panel
   (economy, sectors, budget, politics, technology tree, history charts) and region panel, recent-events feed and
   notifications, wars list, foreign relations panel, and all eleven map layers (Political, Physical, Population, Resources,

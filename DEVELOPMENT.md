@@ -40,6 +40,10 @@ src/
                          colonies), environment (climate, disasters, epidemics, soils, pollution), stats,
                          nuclear (arsenals, arms races, treaties, crises, strikes, fallout), shocks (meteorites, artefacts,
                          global pandemic, solar storm)
+    earth/               Real Earth mode: data.ts (lazy-loaded 0.5° terrain + Natural Earth countries), world.ts
+                         (Earth → tile world, climate fixes, known deposits, capacity calibration), borders.ts
+                         (hand-drawn states per start date), paint.ts, scenario.ts (states, capitals, populations,
+                         religions), history.ts, cities.ts, cultures.ts, peoples.ts, population.ts
     interventions.ts     overseer (god-mode) acts: validation, effects, history record
     protocol.ts          worker message types
     worker.ts            worker entry: owns the SimState
@@ -51,6 +55,7 @@ src/
   storage/               IndexedDB saves + portable export/import (gzip JSON with base64 typed arrays)
   ui/                    React components; client.ts bridges UI ↔ worker; Overseer.tsx is the god-mode console,
                          Timeline.tsx the event history and map playback, Statistics.tsx world statistics and comparison
+scripts/earth/           prepare_earth_data.py regenerates src/sim/earth/data/*.ts from the source datasets
 scripts/                 headless tools (world preview PNGs, long-run simulation tests)
 ```
 
@@ -72,9 +77,15 @@ Key decisions:
 - Terrain softens at the highest zoom levels (texture is ~14 px per tile on medium maps).
 - Very small islands may form single-tile regions.
 
+- Real Earth: small states (Andorra, the Holy Roman Empire's smaller members, Pacific islands) do not appear on
+  small and medium maps; larger map sizes show more of them. Borders are hand-drawn approximations, unions of modern
+  countries cut by simple polygons. Provinces without a real city in the list get procedural names.
+
 ## Testing
 
 - `npm test` runs determinism, bounds, emergence, per-scenario sanity and technology-progress tests.
+- `tests/earth.test.ts` checks every Real Earth start date (valid countries and capitals, civs, populations,
+  determinism).
 - `npm run sim -- <seed> <scenario> <years>` runs a headless simulation and prints a decade-by-decade summary.
 - `npm run nukes -- <seed> <scenario> <years>` prints arsenals, treaties and nuclear events; `SHOCK=meteorite|pandemic|storm|crisis`
   applies a shock in year 10 (`SIZE_M=1|2|3` sets the meteorite size, `WARHEADS` the arsenals for a crisis).

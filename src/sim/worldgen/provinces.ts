@@ -10,7 +10,8 @@ const isLand = (w: { elevation: Float32Array; biome: Uint8Array }, i: number) =>
  * Partition land into provinces (regional population groups). Seeds are jittered on a grid,
  * then grown with a terrain-weighted Dijkstra so mountains and major rivers tend to form borders.
  */
-export function generateProvinces(w: Omit<World, 'provinces' | 'provinceOf' | 'provinceTiles' | 'continents'>):
+export function generateProvinces(w: Omit<World, 'provinces' | 'provinceOf' | 'provinceTiles' | 'continents'>,
+  opts: { zone?: Int32Array; cell?: number } = {}):
   { provinceOf: Int32Array; provinceTiles: Int32Array; provinces: ProvinceGeo[]; continents: number } {
   const { W, H } = w;
   const N = W * H;
@@ -19,7 +20,10 @@ export function generateProvinces(w: Omit<World, 'provinces' | 'provinceOf' | 'p
   const cost = new Float32Array(N).fill(Infinity);
   const heap = new MinHeap(N);
   const nb = new Int32Array(8);
-  const cell = 4.4 * (W / 256 > 1.2 ? 1.1 : 1);
+  const cell = opts.cell ?? 4.4 * (W / 256 > 1.2 ? 1.1 : 1);
+  // optional zones (e.g. the states of a historical start date): a province never crosses a zone border
+  const zone = opts.zone;
+  const sameZone = (a: number, b: number) => !zone || zone[a] === zone[b];
   const seeds: number[] = [];
   const speed: number[] = [];
 
@@ -40,7 +44,7 @@ export function generateProvinces(w: Omit<World, 'provinces' | 'provinceOf' | 'p
       const c = neighbors4(i, W, H, nb);
       for (let q = 0; q < c; q++) {
         const j = nb[q];
-        if (!isLand(w, j)) continue;
+        if (!isLand(w, j) || !sameZone(i, j)) continue;
         const nc = cost[i] + stepCost(i, j) * speed[p];
         if (nc < cost[j]) { cost[j] = nc; provinceOf[j] = p; heap.push(j, nc); }
       }
@@ -66,7 +70,7 @@ export function generateProvinces(w: Omit<World, 'provinces' | 'provinceOf' | 'p
         seeds.push(i); speed.push(1); provinceOf[i] = seeds.length - 1;
         // claim a small radius so we don't seed every tile of an island
         const c = neighbors8(i, W, H, nb);
-        for (let q = 0; q < c; q++) if (isLand(w, nb[q]) && provinceOf[nb[q]] < 0) { provinceOf[nb[q]] = seeds.length - 1; cost[nb[q]] = 1; }
+        for (let q = 0; q < c; q++) if (isLand(w, nb[q]) && provinceOf[nb[q]] < 0 && sameZone(i, nb[q])) { provinceOf[nb[q]] = seeds.length - 1; cost[nb[q]] = 1; }
       }
     }
     if (seeds.length === start) break;
@@ -83,7 +87,7 @@ export function generateProvinces(w: Omit<World, 'provinces' | 'provinceOf' | 'p
       const p = provinceOf[i]; if (p < 0 || sizes[p] >= 6) continue;
       const c = neighbors4(i, W, H, nb);
       for (let q = 0; q < c; q++) {
-        const o = provinceOf[nb[q]]; if (o < 0 || o === p) continue;
+        const o = provinceOf[nb[q]]; if (o < 0 || o === p || !sameZone(i, nb[q])) continue;
         let m = contact.get(p); if (!m) contact.set(p, (m = new Map()));
         m.set(o, (m.get(o) ?? 0) + 1);
       }

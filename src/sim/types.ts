@@ -8,7 +8,7 @@ export const WORLD_DIMS: Record<WorldSize, [number, number]> = {
   huge: [448, 224],
 };
 
-export type ScenarioId = 'untouched' | 'dawn' | 'ancient' | 'medieval' | 'industrial' | 'modern' | 'custom';
+export type ScenarioId = 'untouched' | 'dawn' | 'ancient' | 'medieval' | 'industrial' | 'modern' | 'custom' | 'earth';
 
 export interface WorldSettings {
   name: string;
@@ -29,6 +29,8 @@ export interface WorldSettings {
   startEra: number;
   /** Multiplier on initial population sizes. */
   populationScale: number;
+  /** Real Earth scenario: the historical start date (a year from EARTH_STARTS). */
+  earthYear?: number;
 }
 
 export enum Biome {
@@ -70,6 +72,8 @@ export interface ProvinceGeo {
   timber: number; livestock: number; fish: number;
   deposits: number[];          // RES_COUNT entries, deposit amounts
   quakeRisk: number; volcanoRisk: number; floodRisk: number; droughtRisk: number;
+  /** Multiplier on carrying capacity (Real Earth worlds; absent = 1). */
+  capMul?: number;
 }
 
 export interface World {

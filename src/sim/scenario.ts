@@ -27,6 +27,8 @@ export const SCENARIOS: ScenarioInfo[] = [
   { id: 'industrial', name: 'Industrial world', blurb: 'Nations cover the land; some have industrialised, others are still agrarian.', startYear: 1820, available: true },
   { id: 'modern', name: 'Modern world', blurb: 'Industrialised states, mass politics and complex rivalries.', startYear: 1960, available: true },
   { id: 'custom', name: 'Custom', blurb: 'Choose the starting era and the number of civilisations yourself.', startYear: 0, available: true },
+  // Real Earth is offered separately in the new-world dialog (see earth/scenario.ts)
+  { id: 'earth', name: 'Real Earth', blurb: 'The real planet, with the states, peoples and faiths of a chosen moment in history.', startYear: 2025, available: false },
 ];
 
 /** Start year for each era (used by the custom scenario). */
@@ -98,36 +100,50 @@ export function createScenario(settings: WorldSettings): SimState {
     }
     ctx.emit('tech', 2, 'Farming communities', `Agriculture is practised in ${cores.length} fertile cores around the world.`, []);
   }
-  if (s.civs.length) {
-    // let economies, populations and institutions settle before the first visible year
-    ctx.finish();
-    const y0 = s.year;
-    for (let k = 0; k < 25; k++) stepYear(s);
-    s.year = y0;
-    s.events = []; s.nextEventId = 1;
-    for (const c of s.civs) { c.events = []; c.series = { year: [], pop: [], territory: [], gdp: [], tech: [], stability: [], military: [], warheads: [] }; c.founded = Math.min(c.founded, y0); c.govHistory = [{ year: y0, gov: c.government }]; c.govSince = y0 - 30; }
-    s.series = emptyWorldSeries();
-    s.disasters = []; s.epidemics = []; s.prov.infected.fill(-1); s.interventions = [];
-    s.ownerSnapshots = [];
-    s.treaties = []; s.strikes = []; s.nuclear = emptyNuclear(); s.prov.fallout.fill(0); s.climate.soot = 0; s.climate.winter = 0;
-    for (const c of s.civs) if (c.nuclearSince !== null) c.nuclearSince = y0;
-    // wars, alliances and battles of the warm-up are not part of the record
-    s.wars = []; s.battles = []; s.relations = {}; s.prov.controller.fill(-1);
-    for (const c of s.civs) { c.atWar = 0; c.warExhaustion = 0; c.overlord = -1; c.crisis = 0; }
-    // the atmosphere at the start date (CO2 from fossil fuels burnt before the record begins)
-    const co2Start = settings.scenario === 'modern' ? 317 : settings.scenario === 'industrial' ? 284 : 0;
-    if (s.climate.co2 < co2Start) { s.climate.co2 = co2Start; s.climate.forced = 0.6 * 3 * Math.log2(co2Start / 280); }
-    ctx.rng = new Rng(s.rng);
-  }
+  settleStart(ctx, settings.scenario === 'modern' ? 317 : settings.scenario === 'industrial' ? 284 : 0);
+  announceStart(ctx, info.name, info.blurb);
+  ctx.finish();
+  return s;
+}
+
+/**
+ * Let economies, populations and institutions settle for 25 years before the first visible year,
+ * then clear the record of that warm-up. `co2Start` is the atmospheric CO2 at the start date
+ * (from fossil fuels burnt before the record begins), or 0 to keep the pre-industrial level.
+ * `beforeReset` runs after the warm-up and before the record is cleared.
+ */
+export function settleStart(ctx: Ctx, co2Start: number, beforeReset?: () => void) {
+  const s = ctx.s;
+  if (!s.civs.length) return;
+  ctx.finish();
+  const y0 = s.year;
+  for (let k = 0; k < 25; k++) stepYear(s);
+  s.year = y0;
+  beforeReset?.();
+  s.events = []; s.nextEventId = 1;
+  for (const c of s.civs) { c.events = []; c.series = { year: [], pop: [], territory: [], gdp: [], tech: [], stability: [], military: [], warheads: [] }; c.founded = Math.min(c.founded, y0); c.govHistory = [{ year: y0, gov: c.government }]; c.govSince = y0 - 30; }
+  s.series = emptyWorldSeries();
+  s.disasters = []; s.epidemics = []; s.prov.infected.fill(-1); s.interventions = [];
+  s.ownerSnapshots = [];
+  s.treaties = []; s.strikes = []; s.nuclear = emptyNuclear(); s.prov.fallout.fill(0); s.climate.soot = 0; s.climate.winter = 0;
+  for (const c of s.civs) if (c.nuclearSince !== null) c.nuclearSince = y0;
+  // wars, alliances and battles of the warm-up are not part of the record
+  s.wars = []; s.battles = []; s.relations = {}; s.prov.controller.fill(-1);
+  for (const c of s.civs) { c.atWar = 0; c.warExhaustion = 0; c.overlord = -1; c.crisis = 0; }
+  if (co2Start && s.climate.co2 < co2Start) { s.climate.co2 = co2Start; s.climate.forced = 0.6 * 3 * Math.log2(co2Start / 280); }
+  ctx.rng = new Rng(s.rng);
+}
+
+/** Record the opening events: the start itself and every state that exists at the start. */
+export function announceStart(ctx: Ctx, name: string, blurb: string) {
+  const s = ctx.s;
   statsSystem(ctx, true);
   snapshotOwners(ctx);
-  ctx.emit('civ', 2, 'The simulation begins', `${info.name}: ${info.blurb}`);
+  ctx.emit('civ', 2, 'The simulation begins', `${name}: ${blurb}`);
   for (const c of s.civs) if (c.alive) {
     const cap = s.cityNames[c.capital];
     ctx.emit('civ', 1, `${c.name} at the start of the record`, `${c.name} is a ${GOVS[c.government].label.toLowerCase()} of ${Math.round(c.pop).toLocaleString('en-GB')} people${cap ? ` ruled from ${cap}` : ''}, in the ${ERAS[c.era]}.`, [c.id], c.capital);
   }
-  ctx.finish();
-  return s;
 }
 
 function populateForagers(ctx: Ctx, settings: WorldSettings, habitable: (p: number) => boolean) {
