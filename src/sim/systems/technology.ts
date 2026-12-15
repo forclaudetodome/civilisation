@@ -1,8 +1,9 @@
 import type { Ctx } from '../context';
 import type { Civ, SimState } from '../state';
 import { BASE_FX, type Fx } from '../fx';
-import { TECHS, TECH_COUNT, TECH_REQ_IDX, ERA_TECH_COUNT, techCost, eraCost, TECH_INDEX, type Tech } from '../techs';
+import { TECHS, TECH_COUNT, TECH_REQ_IDX, ERA_TECH_COUNT, techCost, eraCost, TECH_INDEX, IS_ALIEN, type Tech } from '../techs';
 import { ERAS, Res } from '../types';
+import { GOVS } from '../government';
 
 /** Derive a civilisation's effect multipliers from its known technologies and its spending. */
 export function computeFx(civ: Civ): Fx {
@@ -28,7 +29,15 @@ export function computeFx(civ: Civ): Fx {
     if (e.pollution) fx.pollution += e.pollution;
     if (e.navRange) fx.navRange = Math.max(fx.navRange, e.navRange);
     if (e.energyTier) fx.energyTier = Math.max(fx.energyTier, e.energyTier);
+    if (e.reach) fx.reach = Math.max(fx.reach, e.reach);
+    if (e.interception) fx.interception += e.interception;
+    if (e.geoengineering) fx.geoengineering += e.geoengineering;
+    if (e.foodResilience) fx.foodResilience += e.foodResilience;
+    if (e.deflection) fx.deflection = Math.max(fx.deflection, e.deflection);
   }
+  fx.interception = Math.min(0.85, fx.interception);
+  fx.geoengineering = Math.min(1, fx.geoengineering);
+  fx.foodResilience = Math.min(0.8, fx.foodResilience);
   // public health spending and wealth extend life expectancy beyond what technology alone allows
   fx.health = Math.min(0.97, fx.health + civ.health);
   fx.sanitation = Math.min(0.95, fx.sanitation);
@@ -43,7 +52,7 @@ export function eraOf(civ: Civ): number {
   let era = 0;
   for (let e = 1; e < ERAS.length; e++) {
     let k = 0;
-    for (let i = 0; i < TECH_COUNT; i++) if (TECHS[i].era === e && civ.techs[i]) k++;
+    for (let i = 0; i < TECH_COUNT; i++) if (TECHS[i].era === e && civ.techs[i] && !IS_ALIEN[i]) k++;
     if (k / ERA_TECH_COUNT[e] >= 0.4) era = e; else break;
   }
   return era;
@@ -54,8 +63,11 @@ export function techScoreOf(civ: Civ): number {
   return s;
 }
 
-export function canResearch(civ: Civ, i: number): boolean {
+const XENO_ROOT = TECH_INDEX.xenostudy;
+/** Whether a technology can be researched now. The root of alien technology needs an artefact (or, through contacts, someone who knows it). */
+export function canResearch(civ: Civ, i: number, viaContact = false): boolean {
   if (civ.techs[i] || civ.banned[i]) return false;
+  if (i === XENO_ROOT && !civ.xenoAccess && !viaContact) return false;
   for (const r of TECH_REQ_IDX[i]) if (!civ.techs[r]) return false;
   return true;
 }
@@ -122,10 +134,11 @@ export function technologySystem(ctx: Ctx) {
       let known = 0;
       for (const c of contacts) if (s.civs[c.id].techs[i]) known += c.w;
       known = Math.min(1, known);
-      let cost = techCost(t) * (1 - 0.6 * known) * (resourceOk(civ, t) ? 1 : 4);
-      // Era gap: things far ahead of the civ's era are much harder
-      if (t.era > civ.era + 1) cost *= Math.pow(3, t.era - civ.era - 1);
+      let cost = (t.alien ? alienCost(civ) : techCost(t)) * (1 - 0.6 * known) * (resourceOk(civ, t) ? 1 : 4);
+      // Era gap: things far ahead of the civ's era are much harder (alien knowledge is studied at the civilisation's own level)
+      if (t.era > civ.era + 1 && !t.alien) cost *= Math.pow(3, t.era - civ.era - 1);
       let w = 1 + known * 2 + preference(s, civ, t);
+      if (w <= 0) continue;
       if (!resourceOk(civ, t)) w *= 0.3;
       // researchers favour what is within reach: far more expensive ideas are pursued less
       w *= Math.min(1.5, Math.pow(eraCost(civ.era + 1) / cost, 0.7));
@@ -147,11 +160,52 @@ export function technologySystem(ctx: Ctx) {
     for (const c of contacts) {
       const o = s.civs[c.id];
       for (let i = 0; i < TECH_COUNT; i++) {
-        if (!o.techs[i] || !canResearch(civ, i)) continue;
-        civ.research[i] += techCost(TECHS[i]) * 0.004 * c.w * (0.5 + civ.education / 8);
+        if (!o.techs[i] || !canResearch(civ, i, true)) continue;
+        civ.research[i] += (IS_ALIEN[i] ? alienCost(civ) : techCost(TECHS[i])) * 0.004 * c.w * (0.5 + civ.education / 8);
       }
     }
   }
+}
+
+/**
+ * Why a state would want the bomb: hostile neighbours or rivals that already have it, a militaristic regime,
+ * or being at war. Non-nuclear members of a non-proliferation treaty do not pursue it at all.
+ */
+function nuclearMotive(s: SimState, civ: Civ): number {
+  if (s.treaties.some((t) => t.end === null && (t.kind === 'non-proliferation' || t.kind === 'disarmament') && t.members.includes(civ.id))) return -10;
+  let m = 0.2 + GOVS[civ.government].militarism * 0.8 + (civ.atWar > 0 ? 0.5 : 0);
+  for (const [k, r] of Object.entries(s.relations)) {
+    if (r.opinion > -0.2) continue;
+    const [a, b] = k.split(':').map(Number);
+    const other = a === civ.id ? b : b === civ.id ? a : -1;
+    if (other >= 0 && s.civs[other].alive && s.civs[other].warheads > 0) { m += 1.5; break; }
+  }
+  return m;
+}
+
+/**
+ * Loss of knowledge after a catastrophe: the most advanced technologies that nothing else depends on are forgotten
+ * (factories, laboratories and the people who ran them are gone). They can be rediscovered, usually faster, from contacts.
+ */
+export function forgetTechs(ctx: Ctx, civ: Civ, count: number): string[] {
+  const lost: string[] = [];
+  for (let k = 0; k < count; k++) {
+    let best = -1, bestEra = -1;
+    for (let i = 0; i < TECH_COUNT; i++) {
+      if (!civ.techs[i] || IS_ALIEN[i] || TECHS[i].era < 7) continue;
+      // a leaf: no other known technology requires it
+      let leaf = true;
+      for (let j = 0; j < TECH_COUNT && leaf; j++) if (civ.techs[j] && TECH_REQ_IDX[j].includes(i)) leaf = false;
+      if (!leaf) continue;
+      const e = TECHS[i].era + ctx.rng.next() * 0.9;
+      if (e > bestEra) { bestEra = e; best = i; }
+    }
+    if (best < 0) break;
+    civ.techs[best] = 0; civ.research[best] = 0;
+    lost.push(TECHS[best].name);
+  }
+  if (lost.length) { civ.era = eraOf(civ); civ.techScore = techScoreOf(civ); civ.fx = computeFx(civ); }
+  return lost;
 }
 
 /** Contact weights with other civilisations: shared borders, sea links and (phase 4) trade partners. Cached per year. */
@@ -186,9 +240,14 @@ function computeContacts(s: SimState): Map<number, { id: number; w: number }[]> 
   return out;
 }
 
+/** Alien technology costs 80% of a technology of the civilisation's own era, whatever its nominal era. */
+export const alienCost = (civ: Civ) => eraCost(Math.max(3, civ.era)) * 0.8;
+
 function preference(s: SimState, civ: Civ, t: Tech): number {
   const cap = s.world.provinces[civ.capital];
   const cul = s.cultures[civ.culture]?.traits ?? [0, 0, 0, 0, 0];
+  if (t.alien) return civ.xenoAccess ? 5 : 0.5;
+  if (t.id === 'nukes') return nuclearMotive(s, civ);
   switch (t.cat) {
     case 'Agriculture': return civ.agShare > 0.6 ? 0.8 : 0.3;
     case 'Navigation': return cap?.coastal ? 0.6 + cul[2] * 0.3 : -0.4;
@@ -207,7 +266,7 @@ export function grantEra(civ: Civ, era: number, completeness: number, rng: { nex
   for (let pass = 0; pass < 3; pass++) {
     for (let i = 0; i < TECH_COUNT; i++) {
       const t = TECHS[i];
-      if (civ.techs[i] || t.era > era) continue;
+      if (civ.techs[i] || t.era > era || t.alien) continue;
       if (!TECH_REQ_IDX[i].every((r) => civ.techs[r])) continue;
       if (t.era < era || rng.next() < completeness) civ.techs[i] = 1;
     }

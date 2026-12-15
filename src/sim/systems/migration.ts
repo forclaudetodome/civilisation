@@ -15,7 +15,7 @@ export function migrationSystem(ctx: Ctx) {
   const attr = new Float32Array(P);
   for (let p = 0; p < P; p++) {
     const fpc = pr.foodPC[p];
-    const a = Math.log(Math.max(0.2, pr.pop[p] > 0 ? fpc : 1.2)) + 0.35 * Math.log((pr.capacity[p] + 1) / (pr.pop[p] + 1)) - pr.devastation[p] * 1.5;
+    const a = Math.log(Math.max(0.2, pr.pop[p] > 0 ? fpc : 1.2)) + 0.35 * Math.log((pr.capacity[p] + 1) / (pr.pop[p] + 1)) - pr.devastation[p] * 1.5 - pr.fallout[p] * 3;
     attr[p] = Math.max(-2, Math.min(2.5, a));
   }
   const delta = new Float64Array(P);

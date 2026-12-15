@@ -31,6 +31,7 @@ export function statsSystem(ctx: Ctx, record: boolean) {
   S.wars.push(s.wars.filter((w) => w.end === null).length);
   S.tradeLinks.push(s.tradeLinks.length);
   S.temp.push(Math.round(s.climate.anomaly * 100) / 100); S.co2.push(Math.round(s.climate.co2));
+  S.warheads.push(Math.round(s.civs.reduce((a, c) => a + (c.alive ? c.warheads : 0), 0)));
   S.religions.push(new Set(Array.from(pr.religion).filter((r) => r >= 0)).size);
   for (const c of s.civs) {
     if (!c.alive) continue;
@@ -39,7 +40,7 @@ export function statsSystem(ctx: Ctx, record: boolean) {
       if (prev > 0 && prev < m && c.pop >= m) ctx.emit('population', m >= 1e7 ? 3 : 2, `${c.name} passes ${fmtM(m)} people`, `The population of ${c.name} has grown past ${fmtM(m)}.`, [c.id], c.capital);
     }
     c.series.year.push(s.year); c.series.pop.push(c.pop); c.series.territory.push(c.provinces);
-    c.series.gdp.push(c.gdp); c.series.tech.push(Math.round(techLevel(c.techs, c.era) * 100) / 100); c.series.stability.push(c.stability); c.series.military.push(c.military);
+    c.series.gdp.push(c.gdp); c.series.tech.push(Math.round(techLevel(c.techs, c.era) * 100) / 100); c.series.stability.push(c.stability); c.series.military.push(c.military); c.series.warheads.push(Math.round(c.warheads));
   }
 }
 const fmtM = (m: number) => (m >= 1e9 ? `${m / 1e9} billion` : `${m / 1e6} million`);

@@ -3,6 +3,7 @@ import type { Epidemic, InterventionRecord, Religion, SimEvent, TradeLink, War }
 import type { Intervention } from '../sim/interventions';
 import type { InterveneResult, Snapshot } from '../sim/protocol';
 import { SAVE_FORMAT_VERSION } from '../config';
+import { migrateState } from '../sim/migrate';
 import type { World, WorldSettings } from '../sim/types';
 import { Store } from './store';
 import { putSave, getSave, listSaves, type SaveMeta } from '../storage/db';
@@ -246,6 +247,7 @@ export class SimClient {
   async load(id: string) {
     const blob = await getSave(id);
     if (!blob) throw new Error('Save not found');
+    migrateState(blob);
     checkVersion(blob);
     this.store.set({ status: 'generating', progress: 'Loading world…' });
     this.currentSaveId = id;
@@ -263,6 +265,7 @@ export class SimClient {
     const text = await decompress(file);
     const state = decodeJSON<any>(text);
     if (!state?.world?.elevation) throw new Error('Not a CIVILISATION save file');
+    migrateState(state);
     checkVersion(state);
     this.store.set({ status: 'generating', progress: 'Importing world…' });
     this.currentSaveId = null;
