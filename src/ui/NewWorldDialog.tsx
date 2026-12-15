@@ -1,0 +1,53 @@
+import { useState } from 'react';
+import { Modal, Slider, Segmented } from './components';
+import { DEFAULT_SETTINGS } from '../sim/worldgen';
+import type { WorldSettings, WorldSize } from '../sim/types';
+import { randomSeedString } from '../sim/rng';
+import { client } from './client';
+
+export function NewWorldDialog({ onClose }: { onClose: () => void }) {
+  const [s, setS] = useState<WorldSettings>(() => ({ ...DEFAULT_SETTINGS, seed: randomSeedString() }));
+  const set = (p: Partial<WorldSettings>) => setS((o) => ({ ...o, ...p }));
+  const randomise = () => {
+    const r = Math.random;
+    set({
+      seed: randomSeedString(), continents: 1 + Math.floor(r() * 7), oceanCoverage: 0.5 + r() * 0.25,
+      temperature: (r() - 0.5) * 1.2, moisture: (r() - 0.5) * 1.2, resourceAbundance: 0.7 + r() * 0.8, fertility: 0.8 + r() * 0.4,
+    });
+  };
+  const create = () => { client.newWorld({ ...s, name: s.name.trim() || 'New World' }); onClose(); };
+  return (
+    <Modal title="Create a new world" onClose={onClose} width={680}>
+      <div className="p-5 grid grid-cols-2 gap-x-8 gap-y-1">
+        <div className="col-span-2 grid grid-cols-[1fr_1fr_auto] gap-3 items-end pb-3">
+          <label className="block"><span className="label">World name</span>
+            <input className="input mt-1" value={s.name} onChange={(e) => set({ name: e.target.value })} /></label>
+          <label className="block"><span className="label">Seed</span>
+            <input className="input mt-1 font-mono text-[12px]" value={s.seed} onChange={(e) => set({ seed: e.target.value })} /></label>
+          <button className="btn" onClick={randomise} title="Randomise seed and geography">⟳ Random</button>
+        </div>
+        <div className="col-span-2 pb-2 flex items-center gap-3">
+          <span className="label">World size</span>
+          <Segmented<WorldSize> value={s.size} onChange={(v) => set({ size: v })} options={[
+            { id: 'small', label: 'Small' }, { id: 'medium', label: 'Medium' }, { id: 'large', label: 'Large' }, { id: 'huge', label: 'Huge' }]} />
+        </div>
+        <div>
+          <div className="label pt-2 pb-1">Geography</div>
+          <Slider label="Continents" value={s.continents} min={1} max={8} step={1} onChange={(v) => set({ continents: v })} />
+          <Slider label="Ocean coverage" value={s.oceanCoverage} min={0.35} max={0.85} onChange={(v) => set({ oceanCoverage: v })} format={(v) => `${Math.round(v * 100)}%`} />
+          <Slider label="Resource abundance" value={s.resourceAbundance} min={0.4} max={2} onChange={(v) => set({ resourceAbundance: v })} format={(v) => `×${v.toFixed(2)}`} />
+        </div>
+        <div>
+          <div className="label pt-2 pb-1">Climate</div>
+          <Slider label="Temperature" value={s.temperature} min={-1} max={1} onChange={(v) => set({ temperature: v })} format={(v) => v < -0.35 ? 'Cold' : v > 0.35 ? 'Hot' : 'Temperate'} />
+          <Slider label="Moisture" value={s.moisture} min={-1} max={1} onChange={(v) => set({ moisture: v })} format={(v) => v < -0.35 ? 'Arid' : v > 0.35 ? 'Wet' : 'Moderate'} />
+          <Slider label="Soil fertility" value={s.fertility} min={0.5} max={1.5} onChange={(v) => set({ fertility: v })} format={(v) => `×${v.toFixed(2)}`} />
+        </div>
+      </div>
+      <div className="flex justify-end gap-2 px-5 py-3 border-t border-line">
+        <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+        <button className="btn btn-primary" onClick={create}>Generate world</button>
+      </div>
+    </Modal>
+  );
+}
