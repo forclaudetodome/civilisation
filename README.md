@@ -1,5 +1,7 @@
 # CIVILISATION
 
+**Play it online:** https://forclaudetodome.github.io/civilisation/ (deployed from `main` by GitHub Actions)
+
 An emergent world simulation. Generate a planet, then watch populations become societies,
 societies become civilisations, and civilisations trade, fight, reform and collapse, while you
 oversee (and occasionally nudge) the whole world rather than playing a single ruler.
