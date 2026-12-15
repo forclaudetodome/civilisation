@@ -1,4 +1,5 @@
-import type { FromWorker, ToWorker } from '../sim/protocol';
+import type { FromWorker, ToWorker, ViewUpdate, Speed, Query, CivSummary } from '../sim/protocol';
+import type { SimEvent } from '../sim/state';
 import type { World, WorldSettings } from '../sim/types';
 import { Store } from './store';
 import { putSave, getSave, listSaves, type SaveMeta } from '../storage/db';
@@ -23,6 +24,17 @@ export interface AppState {
   rightOpen: boolean;
   dialog: null | 'new' | 'saves' | 'settings';
   toast: string | null;
+  startYear: number;
+  view: ViewUpdate | null;
+  civs: CivSummary[];
+  cultures: { id: number; name: string; color: string; parent: number }[];
+  cityNames: string[];
+  recentEvents: SimEvent[];
+  notifications: SimEvent[];
+  speed: Speed;
+  autoPause: boolean;
+  selectedCiv: number;
+  focus: { x: number; y: number; zoom?: number; nonce: number } | null;
 }
 
 /** Bridge between the UI thread and the simulation worker. */
@@ -30,9 +42,12 @@ export class SimClient {
   worker: Worker;
   store = new Store<AppState>({
     status: 'idle', progress: '', error: null, world: null, terrain: null, worldId: null, year: 0,
-    layer: 'physical', climateMode: 'temperature', hoverTile: -1, selectedProvince: -1,
+    layer: 'political', climateMode: 'temperature', hoverTile: -1, selectedProvince: -1,
     theme: (localStorage.getItem('civ:theme') as 'dark' | 'light') || 'dark', leftOpen: true, rightOpen: true, dialog: null, toast: null,
+    startYear: 0, view: null, civs: [], cultures: [], cityNames: [], recentEvents: [], notifications: [], speed: 0,
+    autoPause: localStorage.getItem('civ:autopause') === '1', selectedCiv: -1, focus: null,
   });
+  private lastAutosave = Date.now();
   private reqId = 0;
   private pending = new Map<number, (m: any) => void>();
   currentSaveId: string | null = null;
@@ -41,6 +56,13 @@ export class SimClient {
   constructor() {
     this.worker = new Worker(new URL('../sim/worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (ev: MessageEvent<FromWorker>) => this.onMessage(ev.data);
+    this.send({ type: 'autopause', enabled: this.store.get().autoPause });
+    // periodic autosave while the simulation is running
+    setInterval(() => {
+      const st = this.store.get();
+      if (st.status === 'ready' && st.speed > 0 && Date.now() - this.lastAutosave > 60000) this.autosave();
+    }, 5000);
+    window.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.autosave(); });
   }
   private send(m: ToWorker) { this.worker.postMessage(m); }
 
@@ -48,8 +70,30 @@ export class SimClient {
     switch (m.type) {
       case 'ready':
         if (m.fresh) setTimeout(() => this.autosave(), 50);
-        this.store.set({ status: 'ready', world: m.world, terrain: m.terrain, worldId: m.worldId, year: m.year, progress: '', selectedProvince: -1 });
+        this.store.set({ status: 'ready', world: m.world, terrain: m.terrain, worldId: m.worldId, year: m.year, startYear: m.startYear, progress: '',
+          selectedProvince: -1, selectedCiv: -1, recentEvents: [], notifications: [], speed: 0, cityNames: [], cultures: [], layer: 'political' });
         break;
+      case 'view': {
+        const v = m.view;
+        const st = this.store.get();
+        const patch: Partial<AppState> = { view: v, year: v.year, civs: v.civs, speed: v.speed };
+        if (v.cultures) patch.cultures = v.cultures;
+        if (v.cityNames) patch.cityNames = v.cityNames;
+        if (v.events.length) {
+          patch.recentEvents = [...v.events.slice().reverse(), ...st.recentEvents].slice(0, 300);
+          const major = v.events.filter((e) => e.importance >= 3);
+          if (major.length) patch.notifications = [...major.slice(-3).reverse(), ...st.notifications].slice(0, 4);
+        }
+        if (v.autoPaused) this.autosave();
+        this.store.set(patch);
+        break;
+      }
+      case 'result': {
+        const cb = this.pending.get(m.reqId);
+        this.pending.delete(m.reqId);
+        cb?.(m.data);
+        break;
+      }
       case 'progress':
         this.store.set({ progress: m.label });
         break;
@@ -65,6 +109,20 @@ export class SimClient {
       }
     }
   }
+
+  setSpeed(speed: Speed) { this.send({ type: 'speed', speed }); this.store.set({ speed }); if (speed === 0) this.autosave(); }
+  advance(years: number) { this.send({ type: 'advance', years }); }
+  setAutoPause(enabled: boolean) { this.send({ type: 'autopause', enabled }); localStorage.setItem('civ:autopause', enabled ? '1' : '0'); this.store.set({ autoPause: enabled }); }
+  query<T>(q: Query): Promise<T> {
+    const id = ++this.reqId;
+    return new Promise((res) => { this.pending.set(id, res as (m: any) => void); this.send({ type: 'query', reqId: id, q }); });
+  }
+  focusProvince(p: number, zoom?: number) {
+    const w = this.store.get().world; if (!w || p < 0) return;
+    const g = w.provinces[p];
+    this.store.set({ focus: { x: g.cx, y: g.cy, zoom, nonce: Math.random() } });
+  }
+  dismissNotification(id: number) { this.store.set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) })); }
 
   newWorld(settings: WorldSettings) {
     this.store.set({ status: 'generating', progress: 'Generating world…', error: null });
@@ -94,6 +152,7 @@ export class SimClient {
   /** Autosave slot (one per world) so progress survives refreshes. */
   async autosave() {
     if (!this.store.get().world) return;
+    this.lastAutosave = Date.now();
     try { await this.save(this.currentName || this.store.get().world!.settings.name, { autosave: true }); } catch (e) { console.warn('autosave failed', e); }
   }
 

@@ -336,12 +336,19 @@ export class MapRenderer {
     }
     // country labels
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (const l of s.labels) {
+    const placed: number[][] = [];
+    const sorted = [...s.labels].sort((a, b) => b.size - a.size);
+    for (const l of sorted) {
       const [sx, sy] = toScreen(l.x, l.y);
-      const px = l.size * zoom * dpr;
-      if (px < 9 * dpr || px > 90 * dpr) continue;
+      let px = l.size * zoom * dpr;
+      if (px < 9 * dpr) continue;
+      px = Math.min(px, 34 * dpr);
       if (sx < -200 || sy < -50 || sx > cw + 200 || sy > ch + 50) continue;
       ctx.font = `600 ${Math.round(px)}px "Cormorant Garamond", Georgia, serif`;
+      const tw = ctx.measureText(l.text.toUpperCase()).width * 1.12 + 4 * dpr;
+      const box = [sx - tw / 2, sy - px * 0.6, sx + tw / 2, sy + px * 0.6];
+      if (placed.some((b) => b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1])) continue;
+      placed.push(box);
       ctx.save();
       (ctx as any).letterSpacing = `${Math.round(px * 0.12)}px`;
       ctx.lineWidth = Math.max(2, px * 0.12); ctx.strokeStyle = 'rgba(12,10,8,0.45)';

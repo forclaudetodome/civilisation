@@ -1,12 +1,50 @@
 import type { World, WorldSettings } from './types';
+import type { Civ, SimEvent, WorldSeries } from './state';
+
+export type Speed = 0 | 1 | 2 | 3 | 4; // paused, normal, fast, very fast, max
+export const SPEED_YEARS_PER_SEC = [0, 1, 5, 20, Infinity];
+
+export type CivSummary = Omit<Civ, 'series' | 'events'>;
+
+export interface ViewUpdate {
+  year: number;
+  owner: Int16Array;
+  pop: Float32Array;
+  farming: Float32Array;
+  urban: Float32Array;
+  culture: Int16Array;
+  foodPC: Float32Array;
+  civs: CivSummary[];
+  cultures?: { id: number; name: string; color: string; parent: number }[];
+  cityNames?: string[];
+  events: SimEvent[];
+  speed: Speed;
+  /** Set when the simulation paused itself on a major event. */
+  autoPaused?: SimEvent;
+}
 
 export type ToWorker =
   | { type: 'new'; settings: WorldSettings }
   | { type: 'load'; state: unknown }
-  | { type: 'save'; reqId: number };
+  | { type: 'save'; reqId: number }
+  | { type: 'speed'; speed: Speed }
+  | { type: 'advance'; years: number }
+  | { type: 'autopause'; enabled: boolean }
+  | { type: 'query'; reqId: number; q: Query };
+
+export type Query =
+  | { kind: 'civ'; id: number }
+  | { kind: 'events' }
+  | { kind: 'series' }
+  | { kind: 'snapshot'; year: number };
 
 export type FromWorker =
-  | { type: 'ready'; world: World; terrain: { data: Uint8ClampedArray; width: number; height: number }; worldId: string; year: number; fresh: boolean }
+  | { type: 'ready'; world: World; terrain: { data: Uint8ClampedArray; width: number; height: number }; worldId: string; year: number; startYear: number; fresh: boolean }
+  | { type: 'view'; view: ViewUpdate }
   | { type: 'saved'; reqId: number; state: unknown; meta: { year: number; population: number; civCount: number } }
+  | { type: 'result'; reqId: number; data: unknown }
   | { type: 'progress'; label: string }
   | { type: 'error'; message: string };
+
+export type CivDetail = Civ;
+export type SeriesResult = WorldSeries;

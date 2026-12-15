@@ -33,7 +33,10 @@ IndexedDB and can be exported to / imported from files.
 | --- | --- |
 | Pan | Drag the map |
 | Zoom | Mouse wheel / trackpad pinch (zooms about the cursor) |
-| Inspect a region | Click it |
+| Inspect a region / civilisation | Click it |
+| Pause / resume | Space, or ▶ in the top bar |
+| Speed | 1× · 5× · 20× · Max (years per second) |
+| Advance and pause | +1 · +5 · +25 · +100 years |
 | Hide / show sidebar | ◀ button at the top-left of the map |
 | Switch theme | ☾ / ☀ in the top bar |
 
@@ -45,6 +48,11 @@ IndexedDB and can be exported to / imported from files.
 - **Regions**: land is partitioned into ~900 regions (medium map) that act as the regional population groups of the simulation.
 - **World map**: high-resolution hillshaded terrain, smoothed rivers and borders, east–west wrapping,
   smooth zoom/pan, hover tooltips, and Physical / Climate / Resources layers.
+- **Living world** (Phase 2): forager bands spread over the planet, agriculture is invented independently and diffuses,
+  populations grow to the limits of their food supply, migrate, found settlements, form tribes and chiefdoms that
+  become civilisations and expand. Two starting scenarios: *Untouched world* and *Dawn of civilisation*.
+- **Interface**: time controls with auto-pause on major events, civilisation list with search, civilisation and region
+  panels with history charts, recent-events feed and notifications, Political / Population / Culture layers.
 - **Saving**: multiple named saves in IndexedDB, automatic save of the current world, resume on reload,
   export/import as compressed files.
 
